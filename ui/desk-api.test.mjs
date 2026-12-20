@@ -22,10 +22,14 @@ function copyOffice(t) {
   });
   for (const rel of [
     'ui/server.mjs', 'ui/office-model.mjs', 'ui/agent-records.mjs', 'ui/prompt-store.mjs', 'ui/dispatch.mjs',
+    'ui/model-settings.mjs', 'pipeline/tools/codex-models.mjs',
     'pipeline/tools/lib.mjs', 'pipeline/tools/page-lock.mjs', 'pipeline/tools/sync-codex.mjs',
     'pipeline/tools/node_modules/pngjs/package.json', 'pipeline/tools/node_modules/pngjs/lib',
     ...AGENTS.map(({ id }) => source(id)),
   ]) fs.cpSync(path.join(ROOT, rel), path.join(root, rel), { recursive: true });
+  // Tách khỏi tài khoản Codex thật, kể cả trên máy có sẵn CLI.
+  fs.writeFileSync(path.join(root, 'ui/codex-models.mjs'),
+    'export async function listCodexModels(){return [{id:"gpt-a",label:"A"},{id:"gpt-b",label:"B"}]}');
   return root;
 }
 
@@ -140,6 +144,43 @@ test('API bàn làm việc trên bản sao văn phòng', async t => {
       await request('dispatch/cancel', { id: 'unknown' }, 404);
       assert.deepEqual(await request('dispatch'), { tasks: [] });
       assert.deepEqual((await dossier('orchestrator')).history, []);
+    });
+
+    await t.test('chọn riêng Codex và Claude, không làm thay đổi prompt, tương thích bản cũ', async () => {
+      const id = 'html-builder';
+      const pathToml = '.codex/agents/' + id + '.toml';
+      const before = read(source(id));
+      const old = await request('config');
+      const codexModels = { orchestrator: 'gpt-a', [id]: 'gpt-b' };
+      const catalog = await request('codex-models');
+      assert.deepEqual(catalog.models.map(m => m.id), ['gpt-a','gpt-b']);
+      const saved = await request('config', { ...old.config, models: { [id]: 'opus' }, codexModels });
+      assert.deepEqual(saved.codexModels, codexModels);
+      assert.equal(saved.models[id], 'opus');
+      assert.equal((await dossier(id)).codexModel, 'gpt-b');
+      assert.equal((await dossier('orchestrator')).codexModel, 'gpt-a');
+      assert.match(read(pathToml), /^model = "gpt-b"$/m);
+      assert.match(read(source(id)), /^model: opus$/m);
+      assert.equal(agentForCodex(source(id), read(source(id))).body, agentForCodex(source(id), before).body);
+      assert.ok(!fs.existsSync(path.join(root,'.codex/agents/orchestrator.toml')));
+      const { threshold, maxRounds, parallelBlocks } = old.config;
+      await request('config', { threshold, maxRounds, parallelBlocks, models: old.models });
+      assert.deepEqual((await request('config')).codexModels, codexModels);
+      assert.equal(read(source(id)), before);
+      assert.match(read(pathToml), /^model = "gpt-b"$/m);
+      const cleared = await request('config', { codexModels: { [id]: 'inherit', orchestrator: 'inherit' } });
+      assert.deepEqual(cleared.codexModels, {});
+      assert.equal(read(pathToml), agentForCodex(source(id), before).toml);
+    });
+
+    await t.test('từ chối model lạ hoặc không hợp lệ trước khi ghi bất kỳ tệp nào', async () => {
+      const file = 'pipeline/config.json';
+      const before = read(file), prompt = read(source('block-fixer'));
+      for (const codexModels of [[], {unknown:'gpt-a'}, {'block-fixer':'opus'}, {orchestrator:'gpt-x'}, {orchestrator:'--help'}]) {
+        await request('config', { codexModels, threshold: 3, models: { 'block-fixer':'sonnet' } }, 400);
+      }
+      assert.equal(read(file), before);
+      assert.equal(read(source('block-fixer')), prompt);
     });
   } finally {
     await stop();

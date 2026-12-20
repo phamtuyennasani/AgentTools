@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { ROOT } from '../pipeline/tools/sync-codex.mjs';
 import { AGENTS } from './office-model.mjs';
 import { createPromptStore } from './prompt-store.mjs';
@@ -32,15 +33,17 @@ function fixture(t) {
   };
   write('AGENTS.md', '# Điều phối\n');
   write(source, header + body);
-  return { root, file, read, write, store: createPromptStore(root) };
+  const copy = (rel) => write(rel, fs.readFileSync(path.join(ROOT, rel)));
+  const copyCli = () => {
+    for (const rel of ['pipeline/tools/sync-codex.mjs', 'pipeline/tools/codex-models.mjs', 'pipeline/tools/codex.mjs', 'CLAUDE.md', '.codex/hooks.json']) copy(rel);
+  };
+  return { root, file, read, write, copy, copyCli, store: createPromptStore(root) };
 }
 
 test('đọc, sửa và khôi phục cả văn phòng trên bản sao, đồng bộ khớp CLI', async (t) => {
-  const { root, file, write, store } = fixture(t);
-  const script = 'pipeline/tools/sync-codex.mjs';
-  const copy = (rel) => write(rel, fs.readFileSync(path.join(ROOT, rel)));
-  for (const rel of [script, 'CLAUDE.md', '.codex/hooks.json']) copy(rel);
-  const cli = await import(pathToFileURL(file(script)).href);
+  const { root, file, copy, copyCli, store } = fixture(t);
+  copyCli();
+  const cli = await import(pathToFileURL(file('pipeline/tools/sync-codex.mjs')).href);
   assert.equal(cli.ROOT, root);
   for (const { id } of AGENTS) {
     const rel = id === 'orchestrator' ? 'AGENTS.md' : '.claude/agents/' + id + '.md';
@@ -67,6 +70,51 @@ test('đọc, sửa và khôi phục cả văn phòng trên bản sao, đồng b
     assert.deepEqual(fs.readFileSync(file(restored.source)), fs.readFileSync(path.join(ROOT, restored.source)));
   }
   assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
+});
+
+test('model Codex theo từng agent được giữ khi lưu và khôi phục, độc lập với Claude', async (t) => {
+  const { root, file, read, write, copy, copyCli, store } = fixture(t);
+  copyCli();
+  copy('.claude/agents/html-reviewer.md');
+  const cli = await import(pathToFileURL(file('pipeline/tools/sync-codex.mjs')).href);
+  assert.equal(cli.ROOT, root);
+  const configure = (model) => write('pipeline/config.json', JSON.stringify({
+    models: { [id]: 'opus' }, codexModels: { [id]: model, orchestrator: 'other-model' },
+  }));
+  configure('gpt-5.4');
+  cli.syncCodex();
+  assert.match(read(generated), /^model = "gpt-5\.4"$/m);
+  assert.doesNotMatch(read('.codex/agents/html-reviewer.toml'), /^model\s*=/m);
+  const next = store.save({ id, revision: store.read(id).revision, prompt: 'Mới' });
+  assert.match(read(generated), /^model = "gpt-5\.4"$/m);
+  assert.equal(read(source), header + 'Mới');
+  configure('gpt-5.4-mini');
+  const restored = store.restore({ id, revision: next.revision });
+  assert.equal(read(source), header + body);
+  assert.match(read(generated), /^model = "gpt-5\.4-mini"$/m);
+  assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
+  configure('inherit');
+  store.save({ id, revision: restored.revision, prompt: restored.prompt });
+  assert.doesNotMatch(read(generated), /^model\s*=/m);
+  assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
+});
+
+test('trình mở chỉ dùng model điều phối cho phiên mới, ưu tiên tham số, bỏ giá trị không an toàn', (t) => {
+  const { root, file, write, copyCli } = fixture(t);
+  copyCli();
+  const configure = (orchestrator) => write('pipeline/config.json', JSON.stringify({ codexModels: { orchestrator } }));
+  const preview = (...args) => execFileSync(process.execPath, [file('pipeline/tools/codex.mjs'), '--dry-run', ...args],
+    { cwd: root, encoding: 'utf8', windowsHide: true }).trim().split(/\r?\n/).at(-1).split(': ').at(-1);
+  assert.equal(preview(), 'codex');
+  configure('gpt-5.4');
+  assert.equal(preview(), 'codex --model gpt-5.4');
+  assert.equal(preview('exec', 'test'), 'codex exec --model gpt-5.4 test');
+  for (const args of [['resume', '--last'], ['exec', 'resume', '--last'], ['fork'], ['doctor'], ['-m', 'mine'], ['--model', 'mine'], ['--model=mine'], ['-c', 'model=mine']]) {
+    assert.equal(preview(...args), 'codex ' + args.join(' '));
+  }
+  configure('model & echo unsafe');
+  assert.equal(preview(), 'codex');
+  assert.equal(fs.existsSync(file(generated)), false);
 });
 
 test('giữ nguyên BOM, phần đầu và CRLF, không sửa hay dọn tệp của agent khác', (t) => {

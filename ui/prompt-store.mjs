@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { agentForCodex } from '../pipeline/tools/sync-codex.mjs';
+import { readCodexModels } from '../pipeline/tools/codex-models.mjs';
 import { AGENTS } from './office-model.mjs';
 
 const agents = new Map(AGENTS.map((a) => [a.id, a]));
@@ -11,7 +12,10 @@ const error = (statusCode, message, cause) => Object.assign(new Error(message, {
 const stale = () => error(409, 'Prompt đã thay đổi. Hãy tải lại trước khi tiếp tục.');
 
 // Kiểm tra cả thư mục cha vì junction trên Windows cũng có thể dẫn ra ngoài.
-function snapshot(root, rel) {
+export function snapshot(root, rel) {
+  if (rel.split('/').some((part) => !part || part === '.' || part === '..' || /[\\:\0]/.test(part))) {
+    throw error(400, 'Đường dẫn tệp không hợp lệ.');
+  }
   const file = path.join(root, rel);
   let current = root;
   let stat;
@@ -20,10 +24,10 @@ function snapshot(root, rel) {
     stat = fs.lstatSync(current, { throwIfNoEntry: false });
     if (!stat) return { file, rel, text: null };
     if (stat.isSymbolicLink() || (current === file ? !stat.isFile() || stat.nlink > 1 : !stat.isDirectory())) {
-      throw error(400, 'Đường dẫn prompt không hợp lệ hoặc chứa liên kết.');
+      throw error(400, 'Đường dẫn tệp không hợp lệ hoặc chứa liên kết.');
     }
   }
-  if (stat.size > 256 * 1024) throw error(400, 'Tệp prompt quá lớn để mở.');
+  if (stat.size > 256 * 1024) throw error(400, 'Tệp quá lớn để mở.');
   return { file, rel, mode: stat.mode, text: utf8.decode(fs.readFileSync(file)) };
 }
 
@@ -40,18 +44,19 @@ function replace({ file, mode }, text) {
   }
 }
 
-// Ghi bản dự phòng trước. Nếu một bước lỗi, hoàn lại cả bản dự phòng và những tệp đã đổi.
-function commit(root, edits) {
+// Mỗi phần tử là [snapshot, nội dung mới]. Nếu một bước lỗi, hoàn lại các tệp đã đổi.
+export function commit(root, edits) {
   const done = [];
   try {
     for (const [old, next] of edits) {
-      if (snapshot(root, old.rel).text !== old.text) throw stale();
+      const current = snapshot(root, old.rel);
+      if (current.file !== old.file || current.text !== old.text) throw error(409, 'Tệp đã thay đổi. Hãy tải lại trước khi tiếp tục.');
       if (old.text === next) continue;
       replace(old, next);
       done.push([old, next]);
     }
     for (const [old, next] of edits) {
-      if (snapshot(root, old.rel).text !== next) throw error(500, 'Không xác minh được prompt vừa lưu.');
+      if (snapshot(root, old.rel).text !== next) throw error(500, 'Không xác minh được tệp vừa lưu.');
     }
   } catch (cause) {
     let failed = false;
@@ -93,8 +98,8 @@ function parseBackup(id, text) {
   throw error(500, 'Bản dự phòng của prompt không hợp lệ.');
 }
 
-function describe(id, source, backup) {
-  const doc = snapshotDoc(id, source);
+function describe(id, source, backup, model) {
+  const doc = snapshotDoc(id, source, model);
   const previous = parseBackup(id, backup.text);
   // Bao gồm cả phần đầu (vd. model) và bản khôi phục để phát hiện thay đổi từ cửa sổ khác.
   const revision = createHash('sha256').update(id).update('\0').update(source.text).update('\0').update(backup.text ?? '').digest('hex');
@@ -109,8 +114,8 @@ function describe(id, source, backup) {
   return { doc, previous, view };
 }
 
-function snapshotDoc(id, { file, text }) {
-  if (id !== 'orchestrator') return agentForCodex(file, text);
+function snapshotDoc(id, { file, text }, model) {
+  if (id !== 'orchestrator') return agentForCodex(file, text, model);
   const prefix = text.startsWith('\uFEFF') ? '\uFEFF' : '';
   return { prefix, body: text.slice(prefix.length).replaceAll('\r\n', '\n'), description: agents.get(id).role };
 }
@@ -126,7 +131,8 @@ export function createPromptStore(root) {
     const source = snapshot(root, boss ? 'AGENTS.md' : '.claude/agents/' + id + '.md');
     if (source.text === null) throw error(404, 'Không tìm thấy tệp prompt của agent.');
     const backup = snapshot(root, 'ui/.local/prompts/' + id + '.json');
-    const { doc, previous, view } = describe(id, source, backup);
+    const model = !boss && action !== 'read' ? readCodexModels(root)[id] : undefined;
+    const { doc, previous, view } = describe(id, source, backup, model);
     if (action === 'read') return view;
     if (typeof input.revision !== 'string' || !input.revision) throw error(400, 'Thiếu phiên bản prompt.');
     if (input.revision !== view.revision) throw stale();
@@ -144,7 +150,7 @@ export function createPromptStore(root) {
 
     // Chỉ khôi phục phần thân. Các thiết lập như model có thể đã đổi sau lần lưu trước.
     const saved = JSON.stringify({ id, prompt: source.text.slice(doc.prefix.length), backupAt: new Date().toISOString() });
-    const next = describe(id, { ...source, text }, { ...backup, text: saved });
+    const next = describe(id, { ...source, text }, { ...backup, text: saved }, model);
     const edits = [[backup, saved], [source, text]];
     if (target) edits.push([target, next.doc.toml]);
     commit(root, edits);

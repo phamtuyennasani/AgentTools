@@ -2,7 +2,7 @@
 
 AgentTools điều phối 9 agent để chuyển thiết kế Figma thành trang web trên mã nguồn của từng dự án. Giao diện **Tây Hồ Cung** cho phép theo dõi tiến độ, xem ảnh so sánh và giao việc cho Codex ngay trên máy.
 
-[Cài đặt trên Windows](#chạy-lần-đầu-trên-windows) · [Bắt đầu dự án đầu tiên](#bắt-đầu-dự-án-đầu-tiên) · [Chuyển sang máy khác](#chuyển-sang-máy-khác)
+[Cài đặt trên Windows](#chạy-lần-đầu-trên-windows) · [Chọn model](#chọn-model-cho-từng-agent) · [Bắt đầu dự án đầu tiên](#bắt-đầu-dự-án-đầu-tiên) · [Chuyển sang máy khác](#chuyển-sang-máy-khác)
 
 ## Chạy lần đầu trên Windows
 
@@ -38,6 +38,14 @@ Nếu dùng Codex, cài Codex CLI bằng `npm install -g @openai/codex`, đăng 
 - **Trên giao diện**, chọn dự án rồi mở **Giao việc**. Nút **Gửi điều phối** khởi chạy Codex CLI và có thể sửa tệp trong dự án đã chọn, kể cả khi đang xem mô phỏng. Xem kết quả và trả lời trong **Đã giao**.
 - **Trong terminal**, `mo-codex.cmd` mở Codex với quyền ghi vào mã nguồn của mọi dự án đã đăng ký. Khi thêm hoặc đổi thư mục mã nguồn giữa phiên, đóng phiên rồi chạy `.\mo-codex.cmd resume --last` để cập nhật quyền ghi.
 - **Với Claude Code**, cài và đăng nhập Claude Code, chạy `claude` tại thư mục gốc rồi dùng **Chép cho Claude** để dán yêu cầu vào phiên chat.
+
+## Chọn model cho từng agent
+
+1. Mở [Cấu hình → Model cho từng agent](http://127.0.0.1:4310/#/config/orchestrator) hoặc bấm vào một cung, mở **Hồ sơ → Chọn model**.
+2. Trong cột **Codex**, chọn model cho điều phối và từng agent con. Danh sách được lấy từ Codex CLI trên máy. Để **Mặc định Codex** cho điều phối hoặc **Theo phiên chính** cho agent con nếu bạn muốn dùng thiết lập mặc định.
+3. Bấm **Lưu cấu hình**, sau đó giao **Việc mới** hoặc mở lại `mo-codex.cmd`. **Trả lời tiếp** giữ model điều phối của phiên cũ. Cột **Claude Code** lưu riêng lựa chọn của chín agent con.
+
+Các lựa chọn dùng chung cho mọi dự án trên máy. Nếu danh sách trống, kiểm tra `codex login status`, mở lại máy chủ giao diện sau khi cài CLI và bấm **Thử lại**.
 
 ## Bắt đầu dự án đầu tiên
 

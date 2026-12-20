@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { PIPELINE, PROJECTS, CONFIG_FILE, CONFIG_DEFAULTS, readConfig } from '../pipeline/tools/lib.mjs';
+import { PIPELINE, PROJECTS, CONFIG_DEFAULTS, readConfig } from '../pipeline/tools/lib.mjs';
+import { claudeChoices, createModelSettings, currentModels } from './model-settings.mjs';
 import { AGENTS, buildOffice, demoOffice, waitingFor } from './office-model.mjs';
 import { createPromptStore } from './prompt-store.mjs';
 import { agentRecords } from './agent-records.mjs';
@@ -21,11 +22,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(PIPELINE, '..');
 const PUBLIC = path.join(here, 'public');
 const TOOLS = path.join(PIPELINE, 'tools');
-const AGENT_DIR = path.join(ROOT, '.claude', 'agents');
 const PORT = Number(process.env.UI_PORT || 4310);
 const FILES_PORT = PORT + 1;
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
-const MODELS = ['inherit', 'haiku', 'sonnet', 'opus', 'fable'];
+const modelSettings = createModelSettings(ROOT);
 const prompts = createPromptStore(ROOT);
 const dispatch = createDispatch(ROOT);
 const taskLabels = {running:'Đang thực hiện', done:'Đã trả lời', error:'Gặp lỗi', cancelled:'Đã dừng'};
@@ -224,39 +224,6 @@ function browse(dir) {
   return { dir: abs.replaceAll('\\', '/'), parent: parent === abs ? '' : parent.replaceAll('\\', '/'), dirs };
 }
 
-// Ghi model của từng agent vào phần đầu file định nghĩa agent.
-function applyModels(models) {
-  const changed = [];
-  for (const agent of AGENTS) {
-    if (agent.id === 'orchestrator') continue;
-    const file = path.join(AGENT_DIR, `${agent.id}.md`);
-    if (!fs.existsSync(file)) continue;
-    const want = MODELS.includes(models[agent.id]) ? models[agent.id] : 'inherit';
-    const text = fs.readFileSync(file, 'utf8');
-    const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
-    if (!m) continue;
-    const lines = m[1].split(/\r?\n/).filter((l) => !/^model\s*:/.test(l));
-    if (want !== 'inherit') lines.push(`model: ${want}`);
-    const next = `---\n${lines.join('\n')}\n---\n${text.slice(m[0].length)}`;
-    if (next !== text) {
-      fs.writeFileSync(file, next);
-      changed.push(agent.id);
-    }
-  }
-  return changed;
-}
-
-function currentModels() {
-  const out = {};
-  for (const agent of AGENTS) {
-    if (agent.id === 'orchestrator') continue;
-    const file = path.join(AGENT_DIR, `${agent.id}.md`);
-    const m = fs.existsSync(file) ? /^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(file, 'utf8')) : null;
-    const line = m ? m[1].split(/\r?\n/).find((l) => /^model\s*:/.test(l)) : null;
-    out[agent.id] = line ? line.split(':')[1].trim() : 'inherit';
-  }
-  return out;
-}
 
 // ---------- API ----------
 
@@ -284,7 +251,7 @@ function dossier(id) {
     });
     records.history.sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
   }
-  return {...agent,...records,...prompts.read(id)};
+  return {...agent,...records,...prompts.read(id),codexModel:readConfig().codexModels[id] || 'inherit'};
 }
 
 async function api(req, res, url) {
@@ -341,20 +308,15 @@ async function api(req, res, url) {
         return send(res, 400, { error: `Không mở được thư mục: ${e.code || e.message}` });
       }
 
-    case 'GET /api/config':
-      return send(res, 200, { config: readConfig(), defaults: CONFIG_DEFAULTS, models: currentModels(), modelChoices: MODELS, agents: AGENTS });
-
-    case 'POST /api/config': {
-      const body = await readBody(req);
-      const ids = AGENTS.map((a) => a.id);
-      const models = Object.fromEntries(Object.entries(body.models || {}).filter(([id, m]) => ids.includes(id) && MODELS.includes(m) && m !== 'inherit'));
-      const next = { threshold: Number(body.threshold), maxRounds: Number(body.maxRounds), parallelBlocks: Number(body.parallelBlocks), models };
-      fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2) + '\n');
-      const saved = readConfig(); // đọc lại để lấy giá trị đã được kẹp vào khoảng hợp lệ
-      fs.writeFileSync(CONFIG_FILE, JSON.stringify(saved, null, 2) + '\n');
-      const changed = applyModels(saved.models);
-      return send(res, 200, { config: saved, models: currentModels(), changedAgents: changed });
+    case 'GET /api/config': {
+      const config = readConfig();
+      return send(res, 200, { config, defaults: CONFIG_DEFAULTS, models: currentModels(ROOT),
+        modelChoices: claudeChoices, codexModels: config.codexModels, agents: AGENTS });
     }
+    case 'GET /api/codex-models':
+      return send(res, 200, await modelSettings.catalog(q.get('refresh') === '1'));
+    case 'POST /api/config':
+      return send(res, 200, await modelSettings.save(await readBody(req)));
 
     case 'POST /api/project': {
       const body = await readBody(req);

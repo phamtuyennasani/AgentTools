@@ -35,7 +35,13 @@ function setup(t) {
     fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ name, source }));
   }
   const open = () => createDispatch(root, { startProcess });
-  return { root, add, calls, open, api: open() };
+  function configure(model) {
+    fs.mkdirSync(path.join(root, 'pipeline'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'pipeline', 'config.json'), JSON.stringify({
+      codexModels: { orchestrator: model, 'block-coder': 'unrelated' },
+    }));
+  }
+  return { root, add, calls, open, configure, api: open() };
 }
 
 test('Chỉ truyền nội dung qua stdin và chỉ thêm source của dự án đã chọn', t => {
@@ -104,6 +110,45 @@ test('Trả lời tiếp sau khi mở lại chỉ dùng phiên từ hồ sơ và
   assert.ok(!calls[1].args.includes('--add-dir'));
   calls[1].answer('Đã nhận');
   assert.deepEqual(again.list().map(r => r.id), [second.id, first.id]);
+});
+
+test('Phiên mới lấy model điều phối, trả lời tiếp giữ nguyên model đã lưu sau khi đổi cấu hình', t => {
+  const { api, calls, configure, open } = setup(t);
+  configure('demo/engine:1.0');
+  const first = api.start({ message: 'Thử', model: '--last' });
+  assert.equal(first.model, 'demo/engine:1.0');
+  assert.deepEqual(calls[0].args.slice(-3), ['--model', first.model, '-']);
+  const sessionId = randomUUID();
+  calls[0].send({ type: 'thread.started', thread_id: sessionId });
+  calls[0].answer('Xong');
+  configure('engine-2');
+  const again = open();
+  const reply = again.start({ message: 'Tiếp', replyTo: first.id });
+  assert.equal(reply.model, first.model);
+  assert.deepEqual(calls[1].args.slice(-5), ['--model', first.model, 'resume', sessionId, '-']);
+  calls[1].answer('Đã xác nhận');
+  const next = again.start({ message: 'Việc mới' });
+  assert.equal(next.model, 'engine-2');
+  assert.deepEqual(calls[2].args.slice(-3), ['--model', 'engine-2', '-']);
+  calls[2].answer('Xong');
+});
+
+test('Không ép model mới cho lượt trả lời của phiên cũ và không truyền tên model dạng cờ lệnh', t => {
+  const { root, api, calls, configure, open } = setup(t);
+  configure('--last');
+  const first = api.start({ message: 'Thử' });
+  assert.equal(first.model, null);
+  assert.ok(!calls[0].args.includes('--model'));
+  calls[0].send({ type: 'thread.started', thread_id: randomUUID() });
+  calls[0].answer('Đã nhận');
+  const [legacy] = api.list();
+  delete legacy.model;
+  fs.writeFileSync(path.join(root, 'ui', '.local', 'dispatch', first.id + '.json'), JSON.stringify(legacy));
+  configure('engine-2');
+  const reply = open().start({ message: 'Tiếp', replyTo: first.id });
+  assert.equal(reply.model, null);
+  assert.ok(!calls[1].args.includes('--model'));
+  calls[1].answer('Đã xong');
 });
 
 test('Không khởi chạy khi thiếu nội dung, dự án lạ hoặc source không hợp lệ', t => {

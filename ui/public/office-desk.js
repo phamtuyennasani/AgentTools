@@ -99,6 +99,8 @@ export function createDesk({get,post,esc,icon,portrait,project,demo,changed}) {
       body.innerHTML=`
         <div data-panel="profile">
           <h3>${esc(data.label)}</h3><p class="ledger-role">${esc(data.description || data.role)}</p>
+          <div class="agent-model"><span>Model Codex · <b>${data.codexModel && data.codexModel!=='inherit' ? esc(data.codexModel) : id==='orchestrator'?'Mặc định Codex':'Theo phiên chính'}</b></span>
+            <button type="button" class="desk-text" data-edit-model>Chọn model</button></div>
           <div class="charge">${section('Kỹ năng',data.skills)}${section('Quyền hạn',data.permissions)}</div>
           <p class="desk-hint">Kỹ năng và quyền hạn mô tả vai trò trong quy trình. Quyền truy cập thực tế còn phụ thuộc vào phiên chạy.</p>
           ${id==='orchestrator'?'<button class="edict" data-assign>'+icon('edict')+title+'</button>':''}
@@ -121,6 +123,10 @@ export function createDesk({get,post,esc,icon,portrait,project,demo,changed}) {
             <button type="button" class="edict" data-save>${icon('working')} Lưu prompt</button></div>
         </div>`;
       const field=find('#agent-prompt'),save=find('[data-save]'),restore=find('[data-restore]'),note=find('.desk-result');
+      find('[data-edit-model]').onclick=()=>{
+        close();
+        if(!dialog.open)location.hash='#/config/'+id;
+      };
       function reset(next){
         Object.assign(data,next);
         field.value=data.prompt;
@@ -214,7 +220,7 @@ export function createDesk({get,post,esc,icon,portrait,project,demo,changed}) {
         list.hidden=!!current;
         detail.hidden=!current;
         if(current){
-          find('.dispatch-head strong').textContent=caption(current)+' · '+labels[current.status];
+          find('.dispatch-head strong').textContent=caption(current)+' · '+labels[current.status]+(current.model?' · '+current.model:'');
           find('.dispatch-head time').textContent=stamp(current.createdAt);
           find('.desk-message').textContent=current.message;
           if(lastOutput!==current.output){

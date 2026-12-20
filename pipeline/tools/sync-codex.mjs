@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCodexModels } from './codex-models.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC_AGENTS = path.join(ROOT, '.claude', 'agents');
@@ -56,10 +57,10 @@ function tomlBlock(s) {
   return quoted(text);
 }
 
-// Codex chỉ cần name, description và hướng dẫn. Dòng "model:" của bản gốc là tên model của Claude nên không chép sang:
-// agent con trong Codex dùng model của phiên Codex.
+// "model:" trong bản gốc chỉ dành cho Claude. Model Codex lấy từ cấu hình riêng,
+// bỏ dòng model nếu agent kế thừa lựa chọn của phiên hiện tại.
 // Cho phép UI tính trước đúng bản TOML của một agent mà không ghi hay dọn các file khác.
-export function agentForCodex(file, source) {
+export function agentForCodex(file, source, model) {
   const { id, meta, body, prefix } = parseDoc(file, source);
   const toml = [
     `# ${MARK} từ .claude/agents/${id}.md — không sửa tay.`,
@@ -67,6 +68,7 @@ export function agentForCodex(file, source) {
     '',
     `name = ${quoted(id)}`,
     `description = ${quoted(meta.description)}`,
+    ...(model && model !== 'inherit' ? [`model = ${quoted(model)}`] : []),
     `developer_instructions = ${tomlBlock(body)}`,
     '',
   ].join('\n');
@@ -99,9 +101,12 @@ function walk(dir, base = dir) {
 // Toàn bộ file cần có ở phía Codex: đường dẫn → nội dung.
 function plan() {
   const files = new Map();
+  const models = readCodexModels(ROOT);
   for (const e of list(SRC_AGENTS)) {
     if (!e.isFile() || !e.name.endsWith('.md')) continue;
-    files.set(path.join(OUT_AGENTS, e.name.replace(/\.md$/, '.toml')), Buffer.from(agentForCodex(path.join(SRC_AGENTS, e.name)).toml));
+    const id = path.basename(e.name, '.md');
+    const { toml } = agentForCodex(path.join(SRC_AGENTS, e.name), undefined, Object.hasOwn(models, id) ? models[id] : undefined);
+    files.set(path.join(OUT_AGENTS, id + '.toml'), Buffer.from(toml));
   }
   const skills = list(SRC_SKILLS).filter((e) => e.isDirectory() && fs.existsSync(path.join(SRC_SKILLS, e.name, 'SKILL.md'))).map((e) => e.name);
   for (const name of skills) {

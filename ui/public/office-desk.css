@@ -31,6 +31,7 @@
 .ledger-body {min-height:0;overflow:auto;overscroll-behavior:contain;padding:24px 30px 27px;overflow-wrap:anywhere}
 .ledger h3 {font:700 23px/1.26 var(--title);margin-bottom:9px}
 .ledger-role {color:#455b51}
+.agent-model {display:flex;align-items:center;flex-wrap:wrap;gap:2px 18px;margin:10px 0 -8px;color:var(--ink-2);overflow-wrap:anywhere}
 .charge {display:grid;grid-template-columns:1fr 1fr;gap:26px;margin:20px 0 14px;border-block:3px double #d9bf95;padding:18px 0}
 .charge section+section {border-left:1px solid var(--rule);padding-left:24px}
 .charge h3 {color:#873226}

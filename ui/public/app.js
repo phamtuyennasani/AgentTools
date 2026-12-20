@@ -656,35 +656,119 @@ function renderPage(project, page, d, keep) {
 
 // ---------- cấu hình ----------
 
+function modelOptions(choices, selected, saved = selected) {
+  // Model đã lưu hoặc vừa chọn có thể không có trong danh sách mới tải.
+  if (!choices.has(saved)) choices.set(saved, saved);
+  if (!choices.has(selected)) choices.set(selected, selected);
+  return [...choices].map(([id, label]) => `<option value="${esc(id)}"${id === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
+}
+
+function modelRow(a, d) {
+  const chief = a.id === 'orchestrator';
+  const codex = new Map([['inherit', chief ? 'Mặc định Codex' : 'Theo phiên chính']]);
+  const claude = new Map(d.modelChoices.map(id => [id, MODEL_LABEL[id] || id]));
+  return `<tr id="model-${esc(a.id)}">
+    <th scope="row">
+      <div class="model-name"><b>${esc(a.label)}</b><span>${esc(ROOMS[a.id]?.title)}</span></div>
+      <small><code>${esc(a.id)}</code> · ${esc(a.role)}</small>
+    </th>
+    <td><label><span>Codex</span>
+      <select name="codexModel:${esc(a.id)}" aria-label="Model Codex cho ${esc(a.label)}">
+        ${modelOptions(codex, d.codexModels?.[a.id] || 'inherit')}
+      </select>
+    </label></td>
+    <td>${chief ? '<span class="muted">Chọn trong Claude Code</span>' : `<label><span>Claude Code</span>
+      <select name="model:${esc(a.id)}" aria-label="Model Claude Code cho ${esc(a.label)}">
+        ${modelOptions(claude, d.models[a.id] || 'inherit')}
+      </select>
+    </label>`}</td>
+  </tr>`;
+}
+
+async function loadCodexModels(form, data, refresh = false) {
+  const status = $('#codex-status', form);
+  const retry = $('#codex-retry', form);
+  retry.hidden = true;
+  status.textContent = 'Đang tải danh sách model Codex…';
+  try {
+    const { models, warning } = await get('/api/codex-models' + (refresh ? '?refresh=1' : ''));
+    if (!form.isConnected) return;
+    if (!models?.length) {
+      status.textContent = warning || 'Không tìm thấy model Codex.';
+      retry.hidden = false;
+      return;
+    }
+    for (const { id } of data.agents) {
+      const select = form.elements.namedItem('codexModel:' + id);
+      const choices = new Map([['inherit', select.options[0].text]]);
+      for (const model of models) choices.set(model.id, model.label || model.id);
+      // Chỉ cập nhật các option để giữ focus và mọi thay đổi trong lúc chờ API.
+      select.innerHTML = modelOptions(choices, select.value, data.codexModels?.[id] || 'inherit');
+    }
+    status.textContent = warning || '';
+    retry.hidden = !warning;
+  } catch (e) {
+    status.textContent = 'Không tải được danh sách model Codex. ' + e.message;
+    retry.hidden = false;
+  }
+}
+
 async function viewConfig() {
+  const version = routeVersion;
   const d = await get('/api/config');
+  if (version !== routeVersion) return;
   view.innerHTML = `
     <h1>Cấu hình</h1>
-    <p class="lede">Áp dụng cho mọi dự án. Thay đổi có hiệu lực từ lần chạy kế tiếp của agent.</p>
-    <form class="form" id="config" style="margin-top:22px">
-      <label>Ngưỡng lệch cho phép (%) <small>Tỉ lệ điểm ảnh khác với Figma tối đa để một block được tính là khớp. Mặc định ${d.defaults.threshold}.</small><input name="threshold" type="number" min="0" max="20" step="0.1" value="${d.config.threshold}" required></label>
-      <label>Số vòng sửa tối đa cho một block <small>Hết số vòng này mà chưa đạt thì agent dừng lại hỏi bạn. Mặc định ${d.defaults.maxRounds}.</small><input name="maxRounds" type="number" min="1" max="10" step="1" value="${d.config.maxRounds}" required></label>
-      <label>Số block HTML làm cùng lúc <small>Nhiều hơn thì nhanh hơn nhưng tốn nhiều lượt dùng hơn trong cùng thời gian. Mặc định ${d.defaults.parallelBlocks}.</small><input name="parallelBlocks" type="number" min="1" max="8" step="1" value="${d.config.parallelBlocks}" required></label>
-      <div>
-        <p style="font-weight:500;font-size:14px">Model cho từng agent</p>
-        <p class="muted" style="font-size:14px;margin-bottom:8px">"Theo phiên chat" nghĩa là dùng model bạn đang chọn trong Claude. Bảng này chỉ áp dụng khi chạy bằng Claude Code; chạy bằng Codex thì agent con dùng model của phiên Codex.</p>
-        <table><tbody>${d.agents.filter((a) => a.id !== 'orchestrator').map((a) => `<tr><td><b>${esc(a.label)}</b><br><span class="muted">${esc(a.role)}</span></td>
-          <td style="width:220px"><select name="model:${esc(a.id)}" aria-label="Model cho ${esc(a.label)}">${[...new Set([...d.modelChoices, d.models[a.id]])].map((m) => `<option value="${esc(m)}" ${d.models[a.id] === m ? 'selected' : ''}>${esc(MODEL_LABEL[m] || m)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>
+    <p class="lede">Áp dụng cho mọi dự án.</p>
+    <form class="form" id="config">
+      <div class="config-limits">
+        <label>Ngưỡng lệch cho phép (%) <small>Tỉ lệ điểm ảnh khác với Figma tối đa để một block được tính là khớp. Mặc định ${esc(d.defaults.threshold)}.</small><input name="threshold" type="number" min="0" max="20" step="0.1" value="${esc(d.config.threshold)}" required></label>
+        <label>Số vòng sửa tối đa cho một block <small>Hết số vòng này mà chưa đạt thì agent dừng lại hỏi bạn. Mặc định ${esc(d.defaults.maxRounds)}.</small><input name="maxRounds" type="number" min="1" max="10" step="1" value="${esc(d.config.maxRounds)}" required></label>
+        <label>Số block HTML làm cùng lúc <small>Nhiều hơn thì nhanh hơn nhưng tốn nhiều lượt dùng hơn trong cùng thời gian. Mặc định ${esc(d.defaults.parallelBlocks)}.</small><input name="parallelBlocks" type="number" min="1" max="8" step="1" value="${esc(d.config.parallelBlocks)}" required></label>
       </div>
-      <p class="error" id="config-error" hidden></p>
-      <div class="actions"><button class="btn is-primary">Lưu cấu hình</button></div>
+      <div class="config-models">
+        <h2 id="model-heading">${icon('register')} Model cho từng agent</h2>
+        <p>Codex và Claude Code có cấu hình riêng. Chọn “Theo phiên chính” hoặc “Theo phiên chat” để dùng model của phiên tương ứng.</p>
+        <table aria-labelledby="model-heading">
+          <thead><tr><th scope="col">Agent</th><th scope="col">Codex</th><th scope="col">Claude Code</th></tr></thead>
+          <tbody>${d.agents.map(a => modelRow(a, d)).join('')}</tbody>
+        </table>
+      </div>
+      <div class="config-save">
+        <div>
+          <p class="error" id="config-error" role="alert" hidden></p>
+          <span id="codex-status" role="status"></span>
+          <button type="button" id="codex-retry" hidden>Thử lại</button>
+          <p>Model có hiệu lực từ phiên mới.</p>
+        </div>
+        <button class="edict" type="submit">Lưu cấu hình</button>
+      </div>
     </form>`;
-  $('#config').onsubmit = async (ev) => {
+  const form = $('#config');
+  const save = $('button[type="submit"]', form);
+  const error = $('#config-error', form);
+  $('#codex-retry', form).onclick = () => loadCodexModels(form, d, true);
+  loadCodexModels(form, d);
+  form.onsubmit = async (ev) => {
     ev.preventDefault();
-    const f = new FormData(ev.target);
+    const f = new FormData(form);
     const models = {};
-    for (const [k, v] of f) if (k.startsWith('model:')) models[k.slice(6)] = v;
+    const codexModels = {};
+    for (const { id } of d.agents) {
+      codexModels[id] = f.get('codexModel:' + id);
+      if (id !== 'orchestrator') models[id] = f.get('model:' + id);
+    }
+    save.disabled = true;
+    error.hidden = true;
     try {
-      await post('/api/config', { threshold: f.get('threshold'), maxRounds: f.get('maxRounds'), parallelBlocks: f.get('parallelBlocks'), models });
+      await post('/api/config', { threshold: f.get('threshold'), maxRounds: f.get('maxRounds'), parallelBlocks: f.get('parallelBlocks'), models, codexModels });
+      d.codexModels = codexModels;
       toast('Đã lưu cấu hình');
     } catch (e) {
-      $('#config-error').textContent = e.message;
-      $('#config-error').hidden = false;
+      error.textContent = e.message;
+      error.hidden = false;
+    } finally {
+      save.disabled = false;
     }
   };
 }
@@ -713,6 +797,7 @@ async function route() {
   openPanel(waitingButton,false);
   openPanel(deptButton,false);
   $('#project-picker').hidden=$('#office-demo').hidden=!isOffice;
+  const sameConfig = screen === 'config' && document.body.dataset.screen === 'config' && $('#config');
   document.body.dataset.screen=nav;
   if (!isOffice && document.fullscreenElement === officeEl) document.exitFullscreen().catch(()=>{});
   if(!isOffice)$('#register').close();
@@ -740,10 +825,16 @@ async function route() {
     } else if (screen === 'projects') await viewProjects();
     else if (screen === 'project') await viewProject(parts[1]);
     else if (screen === 'page') await viewPage(parts[1], parts[2]);
-    else if (screen === 'config') await viewConfig();
+    else if (screen === 'config') {
+      if (!sameConfig) await viewConfig();
+    }
     else location.hash = '#/office';
     if (version !== routeVersion) return;
-    if (!isOffice) scrollTo(0, 0);
+    const modelSelect = screen === 'config' && parts[1] && $('#config').elements.namedItem('codexModel:' + parts[1]);
+    if (modelSelect) {
+      modelSelect.closest('tr').scrollIntoView({ block: 'center' });
+      modelSelect.focus({ preventScroll: true });
+    } else if (!isOffice) scrollTo(0, 0);
   } catch (e) {
     if (version !== routeVersion) return;
     if(isOffice){$('#office-loading').hidden=true;note.hidden=false;note.textContent='Không kết nối được máy chủ giao diện. '+e.message;return}
