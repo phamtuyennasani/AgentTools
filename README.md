@@ -2,6 +2,8 @@
 
 AgentTools điều phối 9 agent để chuyển thiết kế Figma thành trang web trên mã nguồn của từng dự án. Giao diện **Tây Hồ Cung** cho phép theo dõi tiến độ, xem ảnh so sánh và giao việc cho Codex ngay trên máy.
 
+[Cài đặt trên Windows](#chạy-lần-đầu-trên-windows) · [Bắt đầu dự án đầu tiên](#bắt-đầu-dự-án-đầu-tiên) · [Chuyển sang máy khác](#chuyển-sang-máy-khác)
+
 ## Chạy lần đầu trên Windows
 
 1. Cài **Node.js 20 trở lên** kèm npm. Dùng Chrome hoặc Edge có WebGL 2 để xem văn phòng 3D.
@@ -37,11 +39,48 @@ Nếu dùng Codex, cài Codex CLI bằng `npm install -g @openai/codex`, đăng 
 - **Trong terminal**, `mo-codex.cmd` mở Codex với quyền ghi vào mã nguồn của mọi dự án đã đăng ký. Khi thêm hoặc đổi thư mục mã nguồn giữa phiên, đóng phiên rồi chạy `.\mo-codex.cmd resume --last` để cập nhật quyền ghi.
 - **Với Claude Code**, cài và đăng nhập Claude Code, chạy `claude` tại thư mục gốc rồi dùng **Chép cho Claude** để dán yêu cầu vào phiên chat.
 
-### Dự án đầu tiên
+## Bắt đầu dự án đầu tiên
 
-1. Vào **Dự án → Thêm dự án**, đặt tên như `cong-ty-a` và chọn thư mục mã nguồn website. Có thể để trống nếu chỉ làm HTML mẫu.
-2. Với dự án đã gắn mã nguồn, yêu cầu khảo sát và duyệt tài liệu `guide.md`.
-3. Chọn **Thêm trang**, đặt tên như `trang-chu`, dán liên kết tới đúng frame Figma có `node-id` rồi giao việc. Mỗi trang chỉ dùng một phiên điều phối tại một thời điểm.
+Ví dụ dưới đây dùng dự án `cong-ty-a` và trang `trang-chu`. Thay tên, đường dẫn và liên kết Figma bằng thông tin của bạn. Tên dự án và tên trang dùng chữ thường không dấu, số và dấu gạch nối.
+
+### 1. Tạo dự án
+
+Mở [Dự án](http://127.0.0.1:4310/#/projects), kéo xuống **Thêm dự án** và điền các trường sau.
+
+| Trường | Ví dụ | Cách chọn |
+| --- | --- | --- |
+| Tên dự án | `cong-ty-a` | Dùng một tên riêng cho mỗi bộ mã nguồn. |
+| Thư mục source | `D:\du-an\cong-ty-a` | Bấm **Chọn thư mục**, mở thư mục gốc chứa mã nguồn website rồi bấm **Chọn thư mục này**. |
+| Cùng basecode với | **Không, đây là bộ code khác** | Chỉ chọn dự án cũ nếu đã khảo sát và hai dự án dùng chung bộ mã nền. |
+
+Bấm **Thêm dự án**. Giao diện sẽ mở trang chi tiết của `cong-ty-a`.
+
+> **Chỉ có thiết kế Figma?** Để trống **Thư mục source** và chuyển đến bước 3 để làm HTML mẫu. Khi có mã nguồn, mở lại dự án, chọn **Gắn thư mục → Lưu thư mục** rồi thực hiện bước 2 trước khi tích hợp vào website.
+
+### 2. Giao khảo sát mã nguồn
+
+1. Trong trang dự án, bấm **Giao việc** cạnh lệnh khảo sát. Kiểm tra dự án đã chọn là `cong-ty-a` và nội dung đã điền là `$khao-sat-basecode cong-ty-a`.
+2. Bấm **Gửi điều phối**. Theo dõi kết quả ở **Giao việc → Đã giao**.
+3. Khi khảo sát xong, tải lại trang dự án và bấm **Đọc tài liệu**. Kiểm tra `guide.md`, đặc biệt là các câu hỏi ở mục 10. Mở lại lượt khảo sát trong **Đã giao**, chọn **Trả lời tiếp**, bổ sung thông tin và bấm **Gửi trả lời**. Xác nhận khi tài liệu đã đúng.
+
+### 3. Thêm trang Figma và giao việc
+
+1. Trong Figma, nhấp chuột phải vào frame của toàn trang, chọn **Copy link to selection**. Kiểm tra đường dẫn có `node-id=` để agent đọc đúng frame.
+2. Mở **Dự án → cong-ty-a → Thêm trang**. Nhập `trang-chu` vào **Tên trang**, dán **Link Figma** rồi bấm **Thêm trang**.
+3. Trên màn hình trang vừa tạo, bấm **Giao việc** cạnh lệnh `$lam-trang cong-ty-a trang-chu`, sau đó bấm **Gửi điều phối**. Agent sẽ dùng liên kết đã lưu ở bước trên.
+
+**Thêm trang** chỉ lưu thông tin. Công việc bắt đầu khi bạn bấm **Gửi điều phối**. Để làm thêm trang khác của cùng website, lặp lại bước 3 trong dự án hiện có.
+
+### 4. Duyệt kết quả và làm tiếp
+
+- Mở **Dự án → cong-ty-a → trang-chu** để theo dõi từng phần của trang (block). Bấm vào một block để xem **Bản phân tích**, ảnh so sánh với Figma và báo cáo khi có.
+- Khi thấy **Đang chờ bạn**, bấm **Xem việc đã giao**, chọn lượt mới nhất của `cong-ty-a/trang-chu` rồi bấm **Trả lời tiếp**. Kiểm tra danh sách block, trả lời các câu hỏi và bấm **Gửi trả lời**. Ví dụ “Tôi xác nhận danh sách block. Phần banner dùng ảnh tĩnh. Tiếp tục dựng HTML mẫu.”
+- Trước khi nhập dữ liệu vào trang quản trị, bấm **Đọc kế hoạch** và chỉ đồng ý khi đã kiểm tra nội dung. Tự đăng nhập khi cần.
+- Nếu phiên cũ đã kết thúc và bạn muốn tiếp tục ở phiên mới, chọn đúng dự án rồi gửi lại `$lam-trang cong-ty-a trang-chu`. Điều phối sẽ đọc tiến độ đã lưu. Mỗi trang chỉ chạy một phiên điều phối tại một thời điểm.
+
+### Nếu dùng cửa sổ chat thay cho giao diện
+
+Sau khi đã tạo dự án và trang, nhập lệnh tương ứng trong phiên Codex hoặc Claude Code mở tại thư mục AgentTools.
 
 | Nhập trong phiên chat | Codex | Claude Code |
 | --- | --- | --- |
