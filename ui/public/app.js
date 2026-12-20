@@ -12,6 +12,7 @@ const officeEl = $('#office');
 const STATUS = { pending: 'Chưa làm', doing: 'Đang làm', review: 'Chờ duyệt', changes: 'Cần sửa', done: 'Đạt', escalated: 'Chờ bạn quyết' };
 const STAGES = [['analyze', 'Phân tích design'], ['spec-approved', 'Bạn xác nhận block'], ['html-base', 'Khung trang'], ['html-page', 'Duyệt cả trang HTML'], ['backend', 'Backend'], ['data-prepare', 'Chuẩn bị dữ liệu'], ['data-enter', 'Nhập admin'], ['site-page', 'Test cả trang']];
 const MODEL_LABEL = { inherit: 'Theo phiên chat', haiku: 'Haiku (nhanh, rẻ)', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable (mạnh nhất)' };
+const EFFORT_LABEL = { low: 'Thấp (low)', medium: 'Vừa (medium)', high: 'Cao (high)', xhigh: 'Rất cao (xhigh)', max: 'Max', ultra: 'Ultra', persistent: 'Persistent' };
 
 async function request(url, options) {
   const res = await fetch(url, options);
@@ -665,7 +666,6 @@ function modelOptions(choices, selected, saved = selected) {
 
 function modelRow(a, d) {
   const chief = a.id === 'orchestrator';
-  const codex = new Map([['inherit', chief ? 'Mặc định Codex' : 'Theo phiên chính']]);
   const claude = new Map(d.modelChoices.map(id => [id, MODEL_LABEL[id] || id]));
   return `<tr id="model-${esc(a.id)}">
     <th scope="row">
@@ -673,9 +673,10 @@ function modelRow(a, d) {
       <small><code>${esc(a.id)}</code> · ${esc(a.role)}</small>
     </th>
     <td><label><span>Codex</span>
-      <select name="codexModel:${esc(a.id)}" aria-label="Model Codex cho ${esc(a.label)}">
-        ${modelOptions(codex, d.codexModels?.[a.id] || 'inherit')}
-      </select>
+      <select name="codexModel:${esc(a.id)}" aria-label="Model Codex cho ${esc(a.label)}"></select>
+    </label></td>
+    <td><label><span>Mức suy luận</span>
+      <select name="codexEffort:${esc(a.id)}" aria-label="Mức suy luận Codex cho ${esc(a.label)}"></select>
     </label></td>
     <td>${chief ? '<span class="muted">Chọn trong Claude Code</span>' : `<label><span>Claude Code</span>
       <select name="model:${esc(a.id)}" aria-label="Model Claude Code cho ${esc(a.label)}">
@@ -683,6 +684,34 @@ function modelRow(a, d) {
       </select>
     </label>`}</td>
   </tr>`;
+}
+
+function fillCodexChoices(form, data, models = []) {
+  const catalog = new Map(models.map(model => [model.id, model]));
+  for (const { id } of data.agents) {
+    const select = form.elements.namedItem('codexModel:' + id);
+    const effort = form.elements.namedItem('codexEffort:' + id);
+    const saved = data.codexModels?.[id] || 'inherit';
+    const choices = new Map([['inherit', id === 'orchestrator' ? 'Mặc định Codex' : 'Theo phiên chính']]);
+    for (const model of models) choices.set(model.id, model.label || model.id);
+    // Chỉ cập nhật các option để giữ focus và mọi thay đổi trong lúc chờ API.
+    select.innerHTML = modelOptions(choices, select.value || saved, saved);
+
+    function updateEffort(changed) {
+      const inherited = select.value === 'inherit';
+      const model = catalog.get(select.value);
+      const levels = model?.efforts || [];
+      const options = new Map([['inherit', inherited ? 'Chọn model trước' : 'Theo Codex']]);
+      for (const level of levels) options.set(level, EFFORT_LABEL[level] || level);
+      let value = effort.value || data.codexEfforts?.[id] || 'inherit';
+      // Khi chờ danh sách hoặc mất kết nối, giữ mức của model đã lưu.
+      if (inherited || ((changed || Array.isArray(model?.efforts)) && !options.has(value))) value = 'inherit';
+      effort.innerHTML = modelOptions(options, value);
+      effort.disabled = inherited || !levels.length;
+    }
+    updateEffort(false);
+    select.onchange = () => updateEffort(true);
+  }
 }
 
 async function loadCodexModels(form, data, refresh = false) {
@@ -698,13 +727,7 @@ async function loadCodexModels(form, data, refresh = false) {
       retry.hidden = false;
       return;
     }
-    for (const { id } of data.agents) {
-      const select = form.elements.namedItem('codexModel:' + id);
-      const choices = new Map([['inherit', select.options[0].text]]);
-      for (const model of models) choices.set(model.id, model.label || model.id);
-      // Chỉ cập nhật các option để giữ focus và mọi thay đổi trong lúc chờ API.
-      select.innerHTML = modelOptions(choices, select.value, data.codexModels?.[id] || 'inherit');
-    }
+    fillCodexChoices(form, data, models);
     status.textContent = warning || '';
     retry.hidden = !warning;
   } catch (e) {
@@ -729,8 +752,9 @@ async function viewConfig() {
       <div class="config-models">
         <h2 id="model-heading">${icon('register')} Model cho từng agent</h2>
         <p>Codex và Claude Code có cấu hình riêng. Chọn “Theo phiên chính” hoặc “Theo phiên chat” để dùng model của phiên tương ứng.</p>
+        <p>Chọn model Codex cụ thể để chỉnh mức suy luận (effort). Mức cao hơn có thể tốn thêm thời gian và token.</p>
         <table aria-labelledby="model-heading">
-          <thead><tr><th scope="col">Agent</th><th scope="col">Codex</th><th scope="col">Claude Code</th></tr></thead>
+          <thead><tr><th scope="col">Agent</th><th scope="col">Codex</th><th scope="col">Mức suy luận</th><th scope="col">Claude Code</th></tr></thead>
           <tbody>${d.agents.map(a => modelRow(a, d)).join('')}</tbody>
         </table>
       </div>
@@ -739,7 +763,7 @@ async function viewConfig() {
           <p class="error" id="config-error" role="alert" hidden></p>
           <span id="codex-status" role="status"></span>
           <button type="button" id="codex-retry" hidden>Thử lại</button>
-          <p>Model có hiệu lực từ phiên mới.</p>
+          <p>Áp dụng từ phiên mới.</p>
         </div>
         <button class="edict" type="submit">Lưu cấu hình</button>
       </div>
@@ -747,6 +771,7 @@ async function viewConfig() {
   const form = $('#config');
   const save = $('button[type="submit"]', form);
   const error = $('#config-error', form);
+  fillCodexChoices(form, d);
   $('#codex-retry', form).onclick = () => loadCodexModels(form, d, true);
   loadCodexModels(form, d);
   form.onsubmit = async (ev) => {
@@ -754,15 +779,19 @@ async function viewConfig() {
     const f = new FormData(form);
     const models = {};
     const codexModels = {};
+    const codexEfforts = {};
     for (const { id } of d.agents) {
       codexModels[id] = f.get('codexModel:' + id);
+      // FormData bỏ qua ô bị khóa khi chưa tải được danh sách mức suy luận.
+      codexEfforts[id] = form.elements.namedItem('codexEffort:' + id).value;
       if (id !== 'orchestrator') models[id] = f.get('model:' + id);
     }
     save.disabled = true;
     error.hidden = true;
     try {
-      await post('/api/config', { threshold: f.get('threshold'), maxRounds: f.get('maxRounds'), parallelBlocks: f.get('parallelBlocks'), models, codexModels });
+      await post('/api/config', { threshold: f.get('threshold'), maxRounds: f.get('maxRounds'), parallelBlocks: f.get('parallelBlocks'), models, codexModels, codexEfforts });
       d.codexModels = codexModels;
+      d.codexEfforts = codexEfforts;
       toast('Đã lưu cấu hình');
     } catch (e) {
       error.textContent = e.message;

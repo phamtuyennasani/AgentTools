@@ -251,7 +251,8 @@ function dossier(id) {
     });
     records.history.sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
   }
-  return {...agent,...records,...prompts.read(id),codexModel:readConfig().codexModels[id] || 'inherit'};
+  const {codexModels,codexEfforts}=readConfig();
+  return {...agent,...records,...prompts.read(id),codexModel:codexModels[id] || 'inherit',codexEffort:codexEfforts[id] || 'inherit'};
 }
 
 async function api(req, res, url) {
@@ -311,7 +312,7 @@ async function api(req, res, url) {
     case 'GET /api/config': {
       const config = readConfig();
       return send(res, 200, { config, defaults: CONFIG_DEFAULTS, models: currentModels(ROOT),
-        modelChoices: claudeChoices, codexModels: config.codexModels, agents: AGENTS });
+        modelChoices: claudeChoices, codexModels: config.codexModels, codexEfforts: config.codexEfforts, agents: AGENTS });
     }
     case 'GET /api/codex-models':
       return send(res, 200, await modelSettings.catalog(q.get('refresh') === '1'));

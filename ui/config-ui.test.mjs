@@ -7,8 +7,13 @@ import { AGENTS } from './office-model.mjs';
 
 const { chromium } = createRequire(new URL('../pipeline/tools/package.json', import.meta.url))('playwright-core');
 const origin = 'http://config.test';
-const available = [{ id: 'codex-a', label: 'Model A' }, { id: 'codex-b', label: 'Model B' }];
+const available = [
+  { id: 'codex-a', label: 'Model A', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium' },
+  { id: 'codex-b', label: 'Model B', efforts: ['low', 'medium'], defaultEffort: 'low' },
+  { id: 'codex-c', label: 'Model C', efforts: [], defaultEffort: null },
+];
 const legacy = 'codex-da-luu-khong-con-trong-danh-sach';
+const savedEfforts = { orchestrator: 'high', 'html-builder': 'medium', 'block-tester': 'high' };
 const workers = AGENTS.filter(a => a.id !== 'orchestrator');
 const explicit = models => Object.fromEntries(Object.entries(models).filter(([, model]) => model !== 'inherit'));
 
@@ -29,6 +34,7 @@ async function openConfig(t, { warning = '' } = {}) {
     agents: AGENTS, defaults, models, modelChoices: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'],
     config: { ...defaults, models: explicit(models) },
     codexModels: { orchestrator: 'codex-a', 'html-builder': 'codex-b', 'block-tester': legacy },
+    codexEfforts: savedEfforts,
   };
   await page.context().route('**/*', route => {
     const req = route.request();
@@ -47,9 +53,10 @@ async function openConfig(t, { warning = '' } = {}) {
       case 'POST /api/config': {
         const payload = req.postDataJSON();
         writes.push(payload);
-        const { threshold, maxRounds, parallelBlocks, models, codexModels } = payload;
+        const { threshold, maxRounds, parallelBlocks, models, codexModels, codexEfforts } = payload;
         data.models = models;
         data.codexModels = explicit(codexModels);
+        data.codexEfforts = explicit(codexEfforts ?? {});
         data.config = { threshold, maxRounds, parallelBlocks, models: explicit(models) };
         return route.fulfill({ json: { ...data, changedAgents: [] } });
       }
@@ -63,6 +70,7 @@ async function openConfig(t, { warning = '' } = {}) {
 
   await page.goto(origin + '/#/config');
   const codex = id => page.locator(`select[name="codexModel:${id}"]`);
+  const effort = id => page.locator(`select[name="codexEffort:${id}"]`);
   const claude = id => page.locator(`select[name="model:${id}"]`);
   const loaded = () => codex('html-builder').locator('option[value="codex-a"]').waitFor({ state: 'attached' });
   async function save() {
@@ -72,11 +80,11 @@ async function openConfig(t, { warning = '' } = {}) {
     await page.locator('#toast').waitFor();
     return writes.at(-1);
   }
-  return { page, codex, claude, loaded, save, writes };
+  return { page, codex, effort, claude, loaded, save, writes };
 }
 
 test('Model Codex và Claude độc lập, giữ model cũ khi lưu và cho phép trở về theo phiên', async t => {
-  const { page, codex, claude, loaded, save, writes } = await openConfig(t);
+  const { page, codex, effort, claude, loaded, save, writes } = await openConfig(t);
   await loaded();
   assert.equal(await page.locator('select[name^="codexModel:"]').count(), 10);
   assert.equal(await page.locator('select[name^="model:"]').count(), 9);
@@ -114,16 +122,19 @@ test('Model Codex và Claude độc lập, giữ model cũ khi lưu và cho phé
   const rect = await codex('html-builder').boundingBox();
   assert.ok(rect.y >= 0 && rect.y + rect.height <= 780);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  for (const select of [codex('block-tester'), codex('html-builder'), claude('html-builder')]) {
+  for (const select of [codex('block-tester'), codex('html-builder'), effort('html-builder'), claude('html-builder')]) {
     const box = await select.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 360);
   }
   await codex('html-builder').selectOption('inherit');
   await codex('orchestrator').selectOption('inherit');
+  assert.ok(await effort('html-builder').isDisabled());
+  assert.ok(await effort('orchestrator').isDisabled());
   const second = await save();
   assert.equal(second.codexModels['html-builder'], 'inherit');
   assert.equal(second.codexModels.orchestrator, 'inherit');
   assert.deepEqual(explicit(second.codexModels), { 'block-tester': legacy });
+  assert.deepEqual(explicit(second.codexEfforts), { 'block-tester': 'high' });
   assert.deepEqual(explicit(second.models), { 'html-builder': 'opus' });
   await page.reload();
   await loaded();
@@ -132,19 +143,60 @@ test('Model Codex và Claude độc lập, giữ model cũ khi lưu và cho phé
   assert.equal(writes.length, 2);
 });
 
-test('Tải lại danh sách Codex sau cảnh báo vẫn giữ lựa chọn Claude chưa lưu', async t => {
+test('Mức suy luận theo từng model, lưu hai mức riêng và bỏ mức không tương thích khi đổi model', async t => {
+  const { page, codex, effort, loaded, save } = await openConfig(t);
+  await loaded();
+  assert.equal(await page.locator('select[name^="codexEffort:"]').count(), 10);
+  for (const { id } of AGENTS) {
+    assert.equal(await effort(id).inputValue(), savedEfforts[id] ?? 'inherit', id);
+    if (!savedEfforts[id]) assert.ok(await effort(id).isDisabled(), id);
+  }
+  const options = id => effort(id).locator('option').evaluateAll(items => items.map(el => el.value));
+  assert.deepEqual(await options('orchestrator'), ['inherit', 'low', 'medium', 'high', 'xhigh']);
+  assert.deepEqual(await options('html-builder'), ['inherit', 'low', 'medium']);
+  // Không đặt mức riêng có thể kế thừa phiên hiện tại, khác với mức mặc định của model.
+  for (const id of ['orchestrator', 'html-builder']) {
+    assert.equal(await effort(id).locator('option[value=inherit]').textContent(), 'Theo Codex');
+  }
+  await effort('orchestrator').selectOption('xhigh');
+  await effort('html-builder').selectOption('low');
+  const first = await save();
+  assert.deepEqual(explicit(first.codexEfforts), { orchestrator: 'xhigh', 'html-builder': 'low', 'block-tester': 'high' });
+  await page.reload();
+  await loaded();
+  assert.equal(await effort('orchestrator').inputValue(), 'xhigh');
+  assert.equal(await effort('html-builder').inputValue(), 'low');
+  await codex('orchestrator').selectOption('codex-b');
+  assert.deepEqual(await options('orchestrator'), ['inherit', 'low', 'medium']);
+  assert.equal(await effort('orchestrator').inputValue(), 'inherit');
+  await codex('html-builder').selectOption('codex-c');
+  assert.ok(await effort('html-builder').isDisabled());
+  const second = await save();
+  assert.deepEqual(explicit(second.codexEfforts), { 'block-tester': 'high' });
+});
+
+test('Lỗi tải danh sách vẫn lưu đúng mức suy luận, thử lại vẫn giữ lựa chọn chưa lưu', async t => {
   const warning = 'Tạm thời chưa đọc được danh sách model.';
-  const { page, codex, claude, loaded, writes } = await openConfig(t, { warning });
+  const { page, codex, effort, claude, loaded, writes, save } = await openConfig(t, { warning });
   await page.getByText(warning).waitFor();
   assert.equal(await codex('block-tester').inputValue(), legacy);
+  for (const [id, value] of Object.entries(savedEfforts)) {
+    assert.equal(await effort(id).inputValue(), value);
+    assert.ok(await effort(id).isDisabled());
+  }
+  const offline = await save();
+  assert.deepEqual(explicit(offline.codexEfforts), savedEfforts);
   await codex('orchestrator').selectOption('inherit');
   await claude('html-builder').selectOption('haiku');
   await page.getByRole('button', { name: 'Thử lại' }).click();
   await loaded();
   assert.equal(await claude('html-builder').inputValue(), 'haiku');
   assert.equal(await codex('orchestrator').inputValue(), 'inherit');
+  assert.ok(await effort('orchestrator').isDisabled());
   assert.equal(await codex('html-builder').inputValue(), 'codex-b');
+  assert.equal(await effort('html-builder').inputValue(), 'medium');
+  assert.equal(await effort('block-tester').inputValue(), 'high');
   assert.equal(await codex('block-tester').inputValue(), legacy);
   assert.equal(await page.getByText(warning).isVisible(), false);
-  assert.deepEqual(writes, []);
+  assert.equal(writes.length, 1);
 });

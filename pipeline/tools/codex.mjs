@@ -8,20 +8,22 @@
 // Trước khi mở:
 //   1. sinh lại bản cho Codex nếu bản gốc trong .claude/ đã đổi (sync-codex.mjs);
 //   2. thêm --add-dir cho thư mục source của mọi dự án đã đăng ký, vì agent code phải ghi vào source nằm ngoài thư mục này.
-//   3. dùng model điều phối đã chọn cho phiên mới nếu lệnh không chỉ định model riêng.
+//   3. dùng model và mức suy luận đã chọn cho phiên mới, ưu tiên tham số dòng lệnh.
 // Codex luôn được mở tại thư mục điều khiển: nó chỉ tìm AGENTS.md, .codex/ và .agents/ từ thư mục đang đứng.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { syncCodex, ROOT } from './sync-codex.mjs';
-import { readCodexModels } from './codex-models.mjs';
+import { readCodexSettings } from './codex-models.mjs';
 
 const args = process.argv.slice(2);
 const dry = args.includes('--dry-run');
 if (dry) args.splice(args.indexOf('--dry-run'), 1);
 
+let settings;
 try {
-  const { changes, problems } = syncCodex({ check: dry });
+  settings = readCodexSettings(ROOT);
+  const { changes, problems } = syncCodex({ check: dry, settings });
   if (changes.length) console.log(`${dry ? 'Cần' : 'Đã'} cập nhật ${changes.length} file cho Codex.`);
   for (const p of problems) console.log('CẦN SỬA: ' + p);
 } catch (e) {
@@ -52,14 +54,20 @@ const OTHER = new Set(['agents', 'review', 'login', 'logout', 'mcp', 'plugin', '
 const session = !OTHER.has(args[0]);
 const options = args.slice(0, args.includes('--') ? args.indexOf('--') : args.length);
 const fresh = session && !options.some((a) => ['resume', 'fork', 'review', '--help', '-h', '--version', '-V'].includes(a));
-const explicitModel = options.some((a, i) =>
-  a.startsWith('-m') || /^--model(?:=|$)/.test(a) ||
-  /^(?:-c=?|--config=)model\s*=/.test(a) ||
-  (['-c', '--config'].includes(a) && /^model\s*=/.test(options[i + 1] || ''))
-);
-// readCodexModels chỉ trả về mã model hợp lệ, không đưa chuỗi cấu hình thô vào shell Windows.
-const model = fresh && !explicitModel ? readCodexModels(ROOT).orchestrator : null;
-const defaults = model ? ['--model', model, ...addDirs] : addDirs;
+// Cả "-c khóa=giá_trị" và "--config=khóa=giá_trị" đều ghi đè cấu hình.
+const configKeys = options.map((arg, i) => {
+  const pair = ['-c', '--config'].includes(arg) ? options[i + 1] : /^(?:-c=?|--config=)(.+)$/.exec(arg)?.[1];
+  return pair?.split('=', 1)[0].trim();
+});
+const explicitModel = configKeys.includes('model') || options.some((a) => a.startsWith('-m') || /^--model(?:=|$)/.test(a));
+// Mức suy luận đi kèm model đã chọn, không áp dụng sang model khác do người dùng chỉ định.
+const model = fresh && !explicitModel ? settings.models.orchestrator : null;
+const effort = model && !configKeys.includes('model_reasoning_effort') ? settings.efforts.orchestrator : null;
+const defaults = [
+  ...(model ? ['--model', model] : []),
+  ...(effort ? ['-c', 'model_reasoning_effort=' + effort] : []),
+  ...addDirs,
+];
 const cmdArgs = WITH_DIRS.has(args[0]) ? [args[0], ...defaults, ...args.slice(1)] : session ? [...defaults, ...args] : args;
 
 const win = process.platform === 'win32';

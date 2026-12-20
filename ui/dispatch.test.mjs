@@ -35,10 +35,11 @@ function setup(t) {
     fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ name, source }));
   }
   const open = () => createDispatch(root, { startProcess });
-  function configure(model) {
+  function configure(model, effort) {
     fs.mkdirSync(path.join(root, 'pipeline'), { recursive: true });
     fs.writeFileSync(path.join(root, 'pipeline', 'config.json'), JSON.stringify({
       codexModels: { orchestrator: model, 'block-coder': 'unrelated' },
+      codexEfforts: { orchestrator: effort, 'block-coder': 'high' },
     }));
   }
   return { root, add, calls, open, configure, api: open() };
@@ -112,25 +113,58 @@ test('Trả lời tiếp sau khi mở lại chỉ dùng phiên từ hồ sơ và
   assert.deepEqual(again.list().map(r => r.id), [second.id, first.id]);
 });
 
-test('Phiên mới lấy model điều phối, trả lời tiếp giữ nguyên model đã lưu sau khi đổi cấu hình', t => {
+test('Phiên mới lấy model và mức suy luận điều phối, trả lời tiếp giữ nguyên sau khi đổi cấu hình', t => {
   const { api, calls, configure, open } = setup(t);
-  configure('demo/engine:1.0');
-  const first = api.start({ message: 'Thử', model: '--last' });
+  configure('demo/engine:1.0', 'low');
+  const first = api.start({ message: 'Thử', model: '--last', effort: 'high' });
   assert.equal(first.model, 'demo/engine:1.0');
-  assert.deepEqual(calls[0].args.slice(-3), ['--model', first.model, '-']);
+  assert.equal(first.effort, 'low');
+  const args = ['--model', first.model, '-c', 'model_reasoning_effort="low"'];
+  assert.deepEqual(calls[0].args.slice(-5), [...args, '-']);
   const sessionId = randomUUID();
   calls[0].send({ type: 'thread.started', thread_id: sessionId });
   calls[0].answer('Xong');
-  configure('engine-2');
+  configure('engine-2', 'high');
   const again = open();
   const reply = again.start({ message: 'Tiếp', replyTo: first.id });
   assert.equal(reply.model, first.model);
-  assert.deepEqual(calls[1].args.slice(-5), ['--model', first.model, 'resume', sessionId, '-']);
+  assert.equal(reply.effort, first.effort);
+  assert.deepEqual(calls[1].args.slice(-7), [...args, 'resume', sessionId, '-']);
   calls[1].answer('Đã xác nhận');
   const next = again.start({ message: 'Việc mới' });
   assert.equal(next.model, 'engine-2');
-  assert.deepEqual(calls[2].args.slice(-3), ['--model', 'engine-2', '-']);
+  assert.equal(next.effort, 'high');
+  assert.deepEqual(calls[2].args.slice(-5), ['--model', 'engine-2', '-c', 'model_reasoning_effort="high"', '-']);
   calls[2].answer('Xong');
+});
+
+test('Giữ mặc định CLI khi thiếu model, thiếu mức suy luận hoặc cấu hình sai', t => {
+  const { api, calls, configure } = setup(t);
+  for (const [model, effort] of [[null, 'low'], ['engine', undefined], ['engine', 'high" --last']]) {
+    configure(model, effort);
+    const job = api.start({ message: 'Thử' });
+    assert.equal(job.model, model);
+    assert.equal(job.effort, null);
+    assert.ok(!calls.at(-1).args.some(arg => arg.startsWith('model_reasoning_effort=')));
+    calls.at(-1).answer('Xong');
+  }
+});
+
+test('Trả lời phiên đã lưu model nhưng chưa có mức suy luận không áp dụng mức mới', t => {
+  const { root, api, calls, configure, open } = setup(t);
+  configure('engine');
+  const first = api.start({ message: 'Thử' });
+  const id = randomUUID();
+  calls[0].send({ type: 'thread.started', thread_id: id });
+  calls[0].answer('Đã nhận');
+  const [legacy] = api.list();
+  delete legacy.effort;
+  fs.writeFileSync(path.join(root, 'ui', '.local', 'dispatch', first.id + '.json'), JSON.stringify(legacy));
+  configure('engine', 'high');
+  const reply = open().start({ message: 'Tiếp', replyTo: first.id });
+  assert.equal(reply.effort, null);
+  assert.deepEqual(calls[1].args.slice(-5), ['--model', 'engine', 'resume', id, '-']);
+  calls[1].answer('Đã xong');
 });
 
 test('Không ép model mới cho lượt trả lời của phiên cũ và không truyền tên model dạng cờ lệnh', t => {

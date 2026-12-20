@@ -1,5 +1,5 @@
 import { normalizeConfig } from '../pipeline/tools/lib.mjs';
-import { isCodexModelId } from '../pipeline/tools/codex-models.mjs';
+import { isCodexEffort, isCodexModelId } from '../pipeline/tools/codex-models.mjs';
 import { agentForCodex } from '../pipeline/tools/sync-codex.mjs';
 import { AGENTS } from './office-model.mjs';
 import { snapshot, commit } from './prompt-store.mjs';
@@ -38,24 +38,40 @@ export function createModelSettings(root) {
 
   async function save(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw error('Thiếu cấu hình.');
-    for (const key of ['models', 'codexModels']) {
+    for (const key of ['models', 'codexModels', 'codexEfforts']) {
       if (!(key in body)) continue;
       if (!body[key] || typeof body[key] !== 'object' || Array.isArray(body[key])) throw error('Bảng model không hợp lệ.');
       for (const [id, value] of Object.entries(body[key])) {
         if (!ids.has(id) || (key === 'models' && id === 'orchestrator')) throw error('Agent không hợp lệ.');
         if (key === 'codexModels' && value !== 'inherit' && !isCodexModelId(value)) throw error('Model Codex không hợp lệ.');
+        if (key === 'codexEfforts' && value !== 'inherit' && !isCodexEffort(value)) throw error('Mức suy luận không hợp lệ.');
       }
     }
     const file = snapshot(root, 'pipeline/config.json');
     const previous = normalizeConfig(JSON.parse(file.text ?? '{}'));
     const next = normalizeConfig({ ...previous, ...body });
+    for (const [id, effort] of Object.entries(body.codexEfforts ?? {})) {
+      if (effort !== 'inherit' && !next.codexModels[id]) throw error('Hãy chọn model Codex trước khi đặt mức suy luận.');
+    }
+    // Bản giao diện cũ chỉ gửi model. Khi đổi model không mang theo mức suy luận cũ.
+    if (!body.codexEfforts) {
+      for (const id of Object.keys(next.codexEfforts)) {
+        if (next.codexModels[id] !== previous.codexModels[id]) delete next.codexEfforts[id];
+      }
+    }
     // Cho phép giữ hoặc bỏ model đã lưu kể cả khi Codex trên máy này đang ngoại tuyến.
-    const changed = Object.entries(next.codexModels).filter(([id, model]) => previous.codexModels[id] !== model);
+    const changed = Object.entries(next.codexModels).filter(([id, model]) => previous.codexModels[id] !== model ||
+      (next.codexEfforts[id] && previous.codexEfforts[id] !== next.codexEfforts[id]));
     if (changed.length) {
       const { models, warning } = await catalog();
       if (!models.length) throw error(warning, 503);
-      if (changed.some(([, model]) => !models.some(m => m.id === model))) {
-        throw error('Model không có trong danh sách Codex hiện tại. Hãy tải lại danh sách.');
+      for (const [id, selected] of changed) {
+        const model = models.find(m => m.id === selected);
+        if (!model) throw error('Model không có trong danh sách Codex hiện tại. Hãy tải lại danh sách.');
+        const effort = next.codexEfforts[id];
+        if (effort && !model.efforts?.includes(effort)) {
+          throw error('Model ' + selected + ' không hỗ trợ mức suy luận ' + effort + '.');
+        }
       }
     }
 
@@ -78,14 +94,15 @@ export function createModelSettings(root) {
           (want === 'inherit' ? '' : eol + 'model: ' + want) + tail) + text.slice(prefix.length);
       }
       const target = snapshot(root, '.codex/agents/' + id + '.toml');
-      const { toml } = agentForCodex(original.file, text, next.codexModels[id]);
+      const { toml } = agentForCodex(original.file, text, next.codexModels[id], next.codexEfforts[id]);
       edits.push([original, text], [target, toml]);
       if (want !== before || target.text !== toml) changedAgents.push(id);
     }
-    if (previous.codexModels.orchestrator !== next.codexModels.orchestrator) changedAgents.push('orchestrator');
+    if (previous.codexModels.orchestrator !== next.codexModels.orchestrator ||
+        previous.codexEfforts.orchestrator !== next.codexEfforts.orchestrator) changedAgents.push('orchestrator');
     edits.push([file, JSON.stringify(next, null, 2) + '\n']);
     commit(root, edits);
-    return { config: next, models: currentModels(root), codexModels: next.codexModels, changedAgents };
+    return { config: next, models: currentModels(root), codexModels: next.codexModels, codexEfforts: next.codexEfforts, changedAgents };
   }
   return { catalog, save };
 }

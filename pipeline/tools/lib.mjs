@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { withLock } from './page-lock.mjs';
-import { codexOverrides } from './codex-models.mjs';
+import { codexSettings } from './codex-models.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PIPELINE = path.resolve(here, '..');
@@ -15,7 +15,7 @@ export const PROJECTS = process.env.AGENT_TEST_PROJECTS
 export const CONFIG_FILE = path.join(PIPELINE, 'config.json');
 
 // Cấu hình chung, chỉnh qua giao diện (ui/) hoặc sửa pipeline/config.json.
-export const CONFIG_DEFAULTS = { threshold: 1, maxRounds: 3, parallelBlocks: 3, models: {}, codexModels: {} };
+export const CONFIG_DEFAULTS = { threshold: 1, maxRounds: 3, parallelBlocks: 3, models: {}, codexModels: {}, codexEfforts: {} };
 
 export function readConfig() {
   let saved = {};
@@ -28,13 +28,14 @@ export function readConfig() {
 }
 
 export function normalizeConfig(saved) {
+  const { models: codexModels, efforts: codexEfforts } = codexSettings(saved);
   const num = (v, min, max, def) => (Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : def);
   return {
     threshold: num(saved.threshold, 0, 20, CONFIG_DEFAULTS.threshold),
     maxRounds: Math.round(num(saved.maxRounds, 1, 10, CONFIG_DEFAULTS.maxRounds)),
     parallelBlocks: Math.round(num(saved.parallelBlocks, 1, 8, CONFIG_DEFAULTS.parallelBlocks)),
     models: saved.models && typeof saved.models === 'object' ? saved.models : {},
-    codexModels: codexOverrides(saved.codexModels),
+    codexModels, codexEfforts,
   };
 }
 const NAME = /^[a-z0-9][a-z0-9-]*$/;

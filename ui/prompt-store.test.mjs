@@ -72,47 +72,64 @@ test('đọc, sửa và khôi phục cả văn phòng trên bản sao, đồng b
   assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
 });
 
-test('model Codex theo từng agent được giữ khi lưu và khôi phục, độc lập với Claude', async (t) => {
+test('giữ model và mức suy luận Codex của từng agent khi lưu và khôi phục, độc lập với Claude', async (t) => {
   const { root, file, read, write, copy, copyCli, store } = fixture(t);
   copyCli();
   copy('.claude/agents/html-reviewer.md');
   const cli = await import(pathToFileURL(file('pipeline/tools/sync-codex.mjs')).href);
   assert.equal(cli.ROOT, root);
-  const configure = (model) => write('pipeline/config.json', JSON.stringify({
+  const configure = (model, effort) => write('pipeline/config.json', JSON.stringify({
     models: { [id]: 'opus' }, codexModels: { [id]: model, orchestrator: 'other-model' },
+    codexEfforts: { [id]: effort, 'html-reviewer': 'high', orchestrator: 'medium' },
   }));
   configure('gpt-5.4');
   cli.syncCodex();
   assert.match(read(generated), /^model = "gpt-5\.4"$/m);
-  assert.doesNotMatch(read('.codex/agents/html-reviewer.toml'), /^model\s*=/m);
+  assert.doesNotMatch(read(generated), /^model_reasoning_effort\s*=/m);
+  assert.doesNotMatch(read('.codex/agents/html-reviewer.toml'), /^model(?:_reasoning_effort)?\s*=/m);
+  configure('gpt-5.4', 'low');
   const next = store.save({ id, revision: store.read(id).revision, prompt: 'Mới' });
   assert.match(read(generated), /^model = "gpt-5\.4"$/m);
+  assert.match(read(generated), /^model_reasoning_effort = "low"$/m);
   assert.equal(read(source), header + 'Mới');
-  configure('gpt-5.4-mini');
+  assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
+  configure('gpt-5.4-mini', 'high');
   const restored = store.restore({ id, revision: next.revision });
   assert.equal(read(source), header + body);
   assert.match(read(generated), /^model = "gpt-5\.4-mini"$/m);
+  assert.match(read(generated), /^model_reasoning_effort = "high"$/m);
   assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
-  configure('inherit');
+  configure('inherit', 'high');
   store.save({ id, revision: restored.revision, prompt: restored.prompt });
-  assert.doesNotMatch(read(generated), /^model\s*=/m);
+  assert.doesNotMatch(read(generated), /^model(?:_reasoning_effort)?\s*=/m);
   assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
 });
 
-test('trình mở chỉ dùng model điều phối cho phiên mới, ưu tiên tham số, bỏ giá trị không an toàn', (t) => {
+test('trình mở chỉ dùng model và mức suy luận điều phối cho phiên mới, ưu tiên tham số, bỏ giá trị không an toàn', (t) => {
   const { root, file, write, copyCli } = fixture(t);
   copyCli();
-  const configure = (orchestrator) => write('pipeline/config.json', JSON.stringify({ codexModels: { orchestrator } }));
+  const configure = (orchestrator, effort) => write('pipeline/config.json', JSON.stringify({
+    codexModels: { orchestrator }, codexEfforts: { orchestrator: effort },
+  }));
   const preview = (...args) => execFileSync(process.execPath, [file('pipeline/tools/codex.mjs'), '--dry-run', ...args],
     { cwd: root, encoding: 'utf8', windowsHide: true }).trim().split(/\r?\n/).at(-1).split(': ').at(-1);
   assert.equal(preview(), 'codex');
   configure('gpt-5.4');
   assert.equal(preview(), 'codex --model gpt-5.4');
-  assert.equal(preview('exec', 'test'), 'codex exec --model gpt-5.4 test');
+  configure('gpt-5.4', 'high');
+  assert.equal(preview(), 'codex --model gpt-5.4 -c model_reasoning_effort=high');
+  assert.equal(preview('exec', 'test'), 'codex exec --model gpt-5.4 -c model_reasoning_effort=high test');
+  for (const args of [['-c', 'model_reasoning_effort=low'], ['--config=model_reasoning_effort=low'], ['-cmodel_reasoning_effort=low']]) {
+    assert.equal(preview(...args), 'codex --model gpt-5.4 ' + args.join(' '));
+  }
   for (const args of [['resume', '--last'], ['exec', 'resume', '--last'], ['fork'], ['doctor'], ['-m', 'mine'], ['--model', 'mine'], ['--model=mine'], ['-c', 'model=mine']]) {
     assert.equal(preview(...args), 'codex ' + args.join(' '));
   }
-  configure('model & echo unsafe');
+  configure('gpt-5.4', 'high & echo unsafe');
+  assert.equal(preview(), 'codex --model gpt-5.4');
+  configure('inherit', 'high');
+  assert.equal(preview(), 'codex');
+  configure('model & echo unsafe', 'low');
   assert.equal(preview(), 'codex');
   assert.equal(fs.existsSync(file(generated)), false);
 });

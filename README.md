@@ -43,7 +43,8 @@ Nếu dùng Codex, cài Codex CLI bằng `npm install -g @openai/codex`, đăng 
 
 1. Mở [Cấu hình → Model cho từng agent](http://127.0.0.1:4310/#/config/orchestrator) hoặc bấm vào một cung, mở **Hồ sơ → Chọn model**.
 2. Trong cột **Codex**, chọn model cho điều phối và từng agent con. Danh sách được lấy từ Codex CLI trên máy. Để **Mặc định Codex** cho điều phối hoặc **Theo phiên chính** cho agent con nếu bạn muốn dùng thiết lập mặc định.
-3. Bấm **Lưu cấu hình**, sau đó giao **Việc mới** hoặc mở lại `mo-codex.cmd`. **Trả lời tiếp** giữ model điều phối của phiên cũ. Cột **Claude Code** lưu riêng lựa chọn của chín agent con.
+3. Sau khi chọn model Codex cụ thể, chọn **Mức suy luận** (effort) ngay bên cạnh. Mỗi hàng chỉ hiện những mức model đó hỗ trợ. Ví dụ, nếu cả hai mức đều có trong danh sách, bạn có thể dùng `low` cho điều phối và `high` cho agent kiểm tra dù cả hai dùng cùng model. Chọn **Theo Codex** để bỏ thiết lập riêng.
+4. Bấm **Lưu cấu hình**, sau đó giao **Việc mới** hoặc mở lại `mo-codex.cmd`. **Trả lời tiếp** giữ model và mức suy luận điều phối đã chọn ở phiên cũ. Cột **Claude Code** lưu riêng lựa chọn của chín agent con.
 
 Các lựa chọn dùng chung cho mọi dự án trên máy. Nếu danh sách trống, kiểm tra `codex login status`, mở lại máy chủ giao diện sau khi cài CLI và bấm **Thử lại**.
 

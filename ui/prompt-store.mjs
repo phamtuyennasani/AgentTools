@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { agentForCodex } from '../pipeline/tools/sync-codex.mjs';
-import { readCodexModels } from '../pipeline/tools/codex-models.mjs';
+import { readCodexSettings } from '../pipeline/tools/codex-models.mjs';
 import { AGENTS } from './office-model.mjs';
 
 const agents = new Map(AGENTS.map((a) => [a.id, a]));
@@ -98,8 +98,8 @@ function parseBackup(id, text) {
   throw error(500, 'Bản dự phòng của prompt không hợp lệ.');
 }
 
-function describe(id, source, backup, model) {
-  const doc = snapshotDoc(id, source, model);
+function describe(id, source, backup, settings) {
+  const doc = snapshotDoc(id, source, settings);
   const previous = parseBackup(id, backup.text);
   // Bao gồm cả phần đầu (vd. model) và bản khôi phục để phát hiện thay đổi từ cửa sổ khác.
   const revision = createHash('sha256').update(id).update('\0').update(source.text).update('\0').update(backup.text ?? '').digest('hex');
@@ -114,8 +114,8 @@ function describe(id, source, backup, model) {
   return { doc, previous, view };
 }
 
-function snapshotDoc(id, { file, text }, model) {
-  if (id !== 'orchestrator') return agentForCodex(file, text, model);
+function snapshotDoc(id, { file, text }, settings) {
+  if (id !== 'orchestrator') return agentForCodex(file, text, settings?.models[id], settings?.efforts[id]);
   const prefix = text.startsWith('\uFEFF') ? '\uFEFF' : '';
   return { prefix, body: text.slice(prefix.length).replaceAll('\r\n', '\n'), description: agents.get(id).role };
 }
@@ -131,8 +131,8 @@ export function createPromptStore(root) {
     const source = snapshot(root, boss ? 'AGENTS.md' : '.claude/agents/' + id + '.md');
     if (source.text === null) throw error(404, 'Không tìm thấy tệp prompt của agent.');
     const backup = snapshot(root, 'ui/.local/prompts/' + id + '.json');
-    const model = !boss && action !== 'read' ? readCodexModels(root)[id] : undefined;
-    const { doc, previous, view } = describe(id, source, backup, model);
+    const settings = !boss && action !== 'read' ? readCodexSettings(root) : undefined;
+    const { doc, previous, view } = describe(id, source, backup, settings);
     if (action === 'read') return view;
     if (typeof input.revision !== 'string' || !input.revision) throw error(400, 'Thiếu phiên bản prompt.');
     if (input.revision !== view.revision) throw stale();
@@ -150,7 +150,7 @@ export function createPromptStore(root) {
 
     // Chỉ khôi phục phần thân. Các thiết lập như model có thể đã đổi sau lần lưu trước.
     const saved = JSON.stringify({ id, prompt: source.text.slice(doc.prefix.length), backupAt: new Date().toISOString() });
-    const next = describe(id, { ...source, text }, { ...backup, text: saved }, model);
+    const next = describe(id, { ...source, text }, { ...backup, text: saved }, settings);
     const edits = [[backup, saved], [source, text]];
     if (target) edits.push([target, next.doc.toml]);
     commit(root, edits);

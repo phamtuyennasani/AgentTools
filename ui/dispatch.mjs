@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { isCodexModelId, readCodexModels } from '../pipeline/tools/codex-models.mjs';
+import { isCodexEffort, isCodexModelId, readCodexSettings } from '../pipeline/tools/codex-models.mjs';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -194,7 +194,7 @@ export function createDispatch(root, { startProcess = spawn } = {}) {
     if (message.length > 16000) fail(400, 'Nội dung quá dài. Mỗi lượt tối đa 16.000 ký tự.');
     let project = body.project === '' ? null : body.project ?? null;
     const replyTo = body.replyTo ?? null;
-    let sessionId = null, model = null;
+    let sessionId = null, model, effort;
     if (replyTo !== null) {
       const previous = records.find(r => r.id === replyTo);
       if (!previous) fail(404, 'Không tìm thấy lượt cần trả lời.');
@@ -204,21 +204,26 @@ export function createDispatch(root, { startProcess = spawn } = {}) {
       if (project !== null && project !== previous.project) fail(409, 'Không thể đổi dự án khi trả lời trong cùng phiên.');
       project = previous.project;
       sessionId = previous.sessionId;
-      // Các phiên cũ không lưu model sẽ để Codex tự khôi phục lựa chọn ban đầu.
-      if (isCodexModelId(previous.model)) model = previous.model;
+      // Nếu lượt cũ thiếu lựa chọn, để Codex tự khôi phục theo phiên.
+      model = previous.model;
+      effort = previous.effort;
     } else {
-      const configured = readCodexModels(root).orchestrator;
-      if (isCodexModelId(configured)) model = configured;
+      const { models, efforts } = readCodexSettings(root);
+      model = models.orchestrator;
+      effort = efforts.orchestrator;
     }
+    if (!isCodexModelId(model)) model = null;
+    if (!model || !isCodexEffort(effort)) effort = null;
     const source = sourceOf(root, project);
     const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write',
       '-c', 'sandbox_workspace_write.writable_roots=[]', '-c', 'approval_policy="never"'];
     if (source) args.push('--add-dir', source);
     if (model) args.push('--model', model);
+    if (effort) args.push('-c', 'model_reasoning_effort="' + effort + '"');
     if (sessionId) args.push('resume', sessionId);
     args.push('-');
 
-    const record = { id: randomUUID(), message, project, replyTo, sessionId, model, status: 'running',
+    const record = { id: randomUUID(), message, project, replyTo, sessionId, model, effort, status: 'running',
       createdAt: now(), finishedAt: null, output: 'Đang khởi động Codex…' };
     save(record, true);
     records.unshift(record);

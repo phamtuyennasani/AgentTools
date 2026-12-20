@@ -29,7 +29,7 @@ function copyOffice(t) {
   ]) fs.cpSync(path.join(ROOT, rel), path.join(root, rel), { recursive: true });
   // Tách khỏi tài khoản Codex thật, kể cả trên máy có sẵn CLI.
   fs.writeFileSync(path.join(root, 'ui/codex-models.mjs'),
-    'export async function listCodexModels(){return [{id:"gpt-a",label:"A"},{id:"gpt-b",label:"B"}]}');
+    'export async function listCodexModels(){return [{id:"gpt-a",label:"A",efforts:["low","high"]},{id:"gpt-b",label:"B",efforts:["medium","xhigh"]}]}');
   return root;
 }
 
@@ -171,6 +171,43 @@ test('API bàn làm việc trên bản sao văn phòng', async t => {
       const cleared = await request('config', { codexModels: { [id]: 'inherit', orchestrator: 'inherit' } });
       assert.deepEqual(cleared.codexModels, {});
       assert.equal(read(pathToml), agentForCodex(source(id), before).toml);
+    });
+
+    await t.test('mức suy luận theo từng model, giữ khi lưu prompt và bỏ khi quay về mặc định', async () => {
+      const id = 'html-builder';
+      const target = '.codex/agents/' + id + '.toml';
+      const previous = await request('config');
+      const codexModels = { orchestrator: 'gpt-a', [id]: 'gpt-b' };
+      const codexEfforts = { orchestrator: 'low', [id]: 'xhigh' };
+      const result = await request('config', { codexModels, codexEfforts });
+      assert.deepEqual(result.codexEfforts, codexEfforts);
+      assert.deepEqual((await request('config')).codexEfforts, codexEfforts);
+      assert.equal((await dossier('orchestrator')).codexEffort, 'low');
+      const info = await dossier(id);
+      assert.equal(info.codexEffort, 'xhigh');
+      const edit = await request('agent/prompt', { id, revision: info.revision, prompt: 'Thử mức suy luận.' });
+      assert.match(read(target), /^model_reasoning_effort = "xhigh"$/m);
+      await request('agent/restore', { id, revision: edit.revision });
+      assert.match(read(target), /^model_reasoning_effort = "xhigh"$/m);
+      const onlyEffort = await request('config', { codexEfforts: { ...codexEfforts, orchestrator: 'high' } });
+      assert.deepEqual(onlyEffort.changedAgents, ['orchestrator']);
+      assert.equal((await request('config', { threshold: 3 })).codexEfforts[id], 'xhigh');
+      const switched = await request('config', { codexModels: { ...codexModels, [id]: 'gpt-a' } });
+      assert.deepEqual(switched.codexEfforts, { orchestrator: 'high' });
+      assert.doesNotMatch(read(target), /^model_reasoning_effort = /m);
+      const cleared = await request('config', { ...previous.config, codexEfforts: { orchestrator: 'inherit' } });
+      assert.deepEqual(cleared.codexEfforts, {});
+    });
+
+    await t.test('từ chối effort không thuộc model và không lưu dở cấu hình', async () => {
+      const id = 'design-analyst', file = 'pipeline/config.json', target = '.codex/agents/' + id + '.toml';
+      const initial = read(file), toml = read(target);
+      for (const codexEfforts of [{ [id]:'ultra' }, { [id]:'medium' }, { [id]:'--high' }, { [id]:false },
+        { orchestrator:'low' }, { unknown:'high' }, []]) {
+        await request('config', { codexModels: { [id]:'gpt-a' }, codexEfforts, threshold: 6 }, 400);
+      }
+      assert.equal(read(file), initial);
+      assert.equal(read(target), toml);
     });
 
     await t.test('từ chối model lạ hoặc không hợp lệ trước khi ghi bất kỳ tệp nào', async () => {

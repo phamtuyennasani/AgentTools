@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { isCodexModelId } from '../pipeline/tools/codex-models.mjs';
+import { isCodexEffort, isCodexModelId } from '../pipeline/tools/codex-models.mjs';
 import { launchCodex } from './dispatch.mjs';
 
 // Chỉ đọc danh mục qua stdio. Không tạo thread, không gửi prompt và không trả log của CLI về trình duyệt.
@@ -54,7 +54,10 @@ export async function listCodexModels(root, { startProcess, timeoutMs = 10000 } 
         const key = model?.model || model?.id;
         if (!isCodexModelId(key) || model.hidden || models.has(key)) continue;
         const label = typeof model.displayName === 'string' ? model.displayName.trim() : '';
-        models.set(key, { id: key, label: label || key });
+        const supported = Array.isArray(model.supportedReasoningEfforts) ? model.supportedReasoningEfforts : [];
+        const efforts = [...new Set(supported.map(item => item?.reasoningEffort).filter(isCodexEffort))];
+        const defaultEffort = isCodexEffort(model.defaultReasoningEffort) ? model.defaultReasoningEffort : null;
+        models.set(key, { id: key, label: label || key, efforts, defaultEffort });
       }
       if (nextCursor == null || nextCursor === '') return finish();
       if (typeof nextCursor !== 'string' || seen.has(nextCursor)) return fail();

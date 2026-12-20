@@ -32,7 +32,11 @@ test('Chỉ đọc model/list qua stdio, phân trang, lọc ẩn, trùng và tê
       server.send({ method: 'notification', params: { secret: true } });
       server.send({ id: -1, result: { data: [] } });
       server.send({ id, result: { data: [
-        { id: 'alias', model: 'v1.0-alpha', displayName: 'Tên mẫu', description: 'nội bộ' },
+        { id: 'alias', model: 'v1.0-alpha', displayName: 'Tên mẫu', description: 'nội bộ',
+          defaultReasoningEffort: 'high', supportedReasoningEfforts: [
+            { reasoningEffort: 'low', description: 'nội bộ' }, { reasoningEffort: 'high' },
+            { reasoningEffort: 'low' }, { reasoningEffort: '--last' }, { reasoningEffort: 42 }, null,
+          ] },
         { model: 'hidden', hidden: true }, { model: 'inherit' }, { model: '--last' },
         { model: 'bad value' }, { id: 'a'.repeat(101) }, { id: 77 }, null,
       ], nextCursor: 'page-2' } });
@@ -40,12 +44,14 @@ test('Chỉ đọc model/list qua stdio, phân trang, lọc ẩn, trùng và tê
       server.send({ id, result: { data: [
         { id: 'v1.0-alpha', displayName: 'Bản trùng' },
         { model: '', id: 'test/name:2_0', displayName: '  ' },
+        { id: 'bad-effort', defaultReasoningEffort: '--bad', supportedReasoningEfforts: 'low' },
       ], nextCursor: null } });
     }
   });
   assert.deepEqual(await result, [
-    { id: 'v1.0-alpha', label: 'Tên mẫu' },
-    { id: 'test/name:2_0', label: 'test/name:2_0' },
+    { id: 'v1.0-alpha', label: 'Tên mẫu', efforts: ['low', 'high'], defaultEffort: 'high' },
+    { id: 'test/name:2_0', label: 'test/name:2_0', efforts: [], defaultEffort: null },
+    { id: 'bad-effort', label: 'bad-effort', efforts: [], defaultEffort: null },
   ]);
   assert.match(args[0], /codex(?:\.exe)?$/);
   assert.deepEqual(args[1], ['app-server', '--listen', 'stdio://']);

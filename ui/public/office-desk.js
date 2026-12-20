@@ -99,7 +99,8 @@ export function createDesk({get,post,esc,icon,portrait,project,demo,changed}) {
       body.innerHTML=`
         <div data-panel="profile">
           <h3>${esc(data.label)}</h3><p class="ledger-role">${esc(data.description || data.role)}</p>
-          <div class="agent-model"><span>Model Codex · <b>${data.codexModel && data.codexModel!=='inherit' ? esc(data.codexModel) : id==='orchestrator'?'Mặc định Codex':'Theo phiên chính'}</b></span>
+          <div class="agent-model"><span>Model Codex · <b>${data.codexModel && data.codexModel!=='inherit' ? esc(data.codexModel) : id==='orchestrator'?'Mặc định Codex':'Theo phiên chính'}</b>
+            ${data.codexEffort && data.codexEffort!=='inherit' ? ' · Effort <b>'+esc(data.codexEffort)+'</b>' : ''}</span>
             <button type="button" class="desk-text" data-edit-model>Chọn model</button></div>
           <div class="charge">${section('Kỹ năng',data.skills)}${section('Quyền hạn',data.permissions)}</div>
           <p class="desk-hint">Kỹ năng và quyền hạn mô tả vai trò trong quy trình. Quyền truy cập thực tế còn phụ thuộc vào phiên chạy.</p>
@@ -220,7 +221,7 @@ export function createDesk({get,post,esc,icon,portrait,project,demo,changed}) {
         list.hidden=!!current;
         detail.hidden=!current;
         if(current){
-          find('.dispatch-head strong').textContent=caption(current)+' · '+labels[current.status]+(current.model?' · '+current.model:'');
+          find('.dispatch-head strong').textContent=[caption(current),labels[current.status],current.model,current.effort].filter(Boolean).join(' · ');
           find('.dispatch-head time').textContent=stamp(current.createdAt);
           find('.desk-message').textContent=current.message;
           if(lastOutput!==current.output){

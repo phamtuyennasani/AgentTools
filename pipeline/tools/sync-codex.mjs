@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readCodexModels } from './codex-models.mjs';
+import { isCodexModelId, isCodexEffort, readCodexSettings } from './codex-models.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC_AGENTS = path.join(ROOT, '.claude', 'agents');
@@ -58,17 +58,19 @@ function tomlBlock(s) {
 }
 
 // "model:" trong bản gốc chỉ dành cho Claude. Model Codex lấy từ cấu hình riêng,
-// bỏ dòng model nếu agent kế thừa lựa chọn của phiên hiện tại.
+// bỏ cả model và mức suy luận nếu agent kế thừa lựa chọn của phiên hiện tại.
 // Cho phép UI tính trước đúng bản TOML của một agent mà không ghi hay dọn các file khác.
-export function agentForCodex(file, source, model) {
+export function agentForCodex(file, source, model, effort) {
   const { id, meta, body, prefix } = parseDoc(file, source);
+  const explicit = isCodexModelId(model);
   const toml = [
     `# ${MARK} từ .claude/agents/${id}.md — không sửa tay.`,
     '# Sửa bản gốc rồi chạy: node pipeline/tools/sync-codex.mjs',
     '',
     `name = ${quoted(id)}`,
     `description = ${quoted(meta.description)}`,
-    ...(model && model !== 'inherit' ? [`model = ${quoted(model)}`] : []),
+    ...(explicit ? [`model = ${quoted(model)}`] : []),
+    ...(explicit && isCodexEffort(effort) ? [`model_reasoning_effort = ${quoted(effort)}`] : []),
     `developer_instructions = ${tomlBlock(body)}`,
     '',
   ].join('\n');
@@ -99,13 +101,12 @@ function walk(dir, base = dir) {
 }
 
 // Toàn bộ file cần có ở phía Codex: đường dẫn → nội dung.
-function plan() {
+function plan({ models, efforts }) {
   const files = new Map();
-  const models = readCodexModels(ROOT);
   for (const e of list(SRC_AGENTS)) {
     if (!e.isFile() || !e.name.endsWith('.md')) continue;
     const id = path.basename(e.name, '.md');
-    const { toml } = agentForCodex(path.join(SRC_AGENTS, e.name), undefined, Object.hasOwn(models, id) ? models[id] : undefined);
+    const { toml } = agentForCodex(path.join(SRC_AGENTS, e.name), undefined, models[id], efforts[id]);
     files.set(path.join(OUT_AGENTS, id + '.toml'), Buffer.from(toml));
   }
   const skills = list(SRC_SKILLS).filter((e) => e.isDirectory() && fs.existsSync(path.join(SRC_SKILLS, e.name, 'SKILL.md'))).map((e) => e.name);
@@ -162,8 +163,8 @@ function staticProblems() {
 }
 
 // Trả về danh sách thay đổi. check = true thì không ghi gì.
-export function syncCodex({ check = false } = {}) {
-  const want = plan();
+export function syncCodex({ check = false, settings = readCodexSettings(ROOT) } = {}) {
+  const want = plan(settings);
   const changes = [];
   for (const [file, data] of want.files) {
     const have = fs.existsSync(file) ? fs.readFileSync(file) : null;
