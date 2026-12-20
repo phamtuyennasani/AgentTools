@@ -1,0 +1,3 @@
+# Giữ nguyên xuống dòng của các tệp do sync-codex.mjs sinh ra.
+* text=auto eol=lf
+*.cmd text eol=crlf

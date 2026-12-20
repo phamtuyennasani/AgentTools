@@ -1,0 +1,11 @@
+{
+  "name": "pipeline-tools",
+  "private": true,
+  "type": "module",
+  "description": "Công cụ dùng chung cho các agent: trạng thái, ghép trang, chụp và so ảnh với Figma",
+  "dependencies": {
+    "pixelmatch": "^8.0.0",
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "description": "Ghi pipeline/events.jsonl mỗi khi một agent con bắt đầu hoặc kết thúc, để giao diện (ui/) biết agent nào đang chạy.",
+  "hooks": {
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node pipeline/tools/hook-event.mjs start codex",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node pipeline/tools/hook-event.mjs stop codex",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

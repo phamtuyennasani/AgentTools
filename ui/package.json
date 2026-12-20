@@ -1,0 +1,13 @@
+{
+  "name": "agent-office-ui",
+  "private": true,
+  "type": "module",
+  "description": "Giao diện cục bộ: cấu hình, theo dõi tiến độ và văn phòng 3D của các agent",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "three": "^0.187.0"
+  }
+}

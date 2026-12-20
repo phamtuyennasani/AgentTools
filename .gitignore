@@ -1,0 +1,22 @@
+# Dữ liệu làm việc trên từng máy
+/pipeline/projects/
+/pipeline/events.jsonl
+/ui/.local/
+/.claude/settings.local.json
+/.claude/worktrees/
+/.codex/auth.json
+/.codex/sessions/
+/.codex/config.local.toml
+/.codegraph/
+
+# Thư viện, thông tin đăng nhập và tệp tạm
+node_modules/
+.env
+.env.*
+!.env.example
+.npmrc
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

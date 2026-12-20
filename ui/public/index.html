@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hoàng cung Tây Hồ · Agent</title>
+  <meta name="theme-color" content="#f8f3e7">
+  <link rel="icon" href="/seal.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/font/400.css">
+  <link rel="stylesheet" href="/vendor/font/500.css">
+  <link rel="stylesheet" href="/vendor/font/600.css">
+  <link rel="stylesheet" href="/vendor/font/700.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/office-desk.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Nét son và thếp nhạt cùng lấy màu từ nút đang dùng biểu tượng. -->
+    <symbol id="i-hall" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M12 1 13.4 4C17 7.4 20 7.5 22 6.3 20.5 10 17 9.8 12 9.4S3.5 10 2 6.3C4 7.5 7 7.4 10.6 4ZM1 11Q5 13 9 11H15Q19 13 23 11C21 15.2 16.5 14 12 14S3 15.2 1 11Z"/>
+      <path d="M7 15v5m10-5v5m-7 0v-4h4v4M3 21h18"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path d="M4 3h16v17l-16 1zm4 1v16"/>
+      <path d="M3 7h3m-3 5h3m-3 5h3" stroke-width="2.3"/>
+      <path fill="currentColor" stroke="none" d="M13 5.5h4V14l-2-1-2 1Z"/>
+    </symbol>
+    <symbol id="i-tune" viewBox="0 0 24 24">
+      <path d="M1.5 9Q12-3 22.5 9L14 18a3 3 0 0 0-4 0Z" fill="currentColor" fill-opacity=".14"/>
+      <path d="m6 5.5 5.8 12M12 3.5v14M18 5.5l-5.8 12M10 21l4-4m-4 0 4 4" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24">
+      <path d="M12 1v2M8 4h8M8 17h8M12 19v3m-2-3-.5 2m4.5-2 .5 2"/>
+      <path d="M8 5c-6 2-6 8 0 11m8-11c6 2 6 8 0 11M10 5Q7 10 10 16m4-11q3 5 0 11"/>
+      <path fill="currentColor" opacity=".16" stroke="none" d="M8 5h8q9 5.5 0 11H8Q-1 10.5 8 5"/>
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 24 24">
+      <path d="M8 3h8q0 4 5 4v10q-5 0-5 4H8q0-4-5-4V7q5 0 5-4Z"/>
+      <path d="M10 7.5 17 12l-7 4.5Z" fill="currentColor" stroke-width="1"/>
+    </symbol>
+    <symbol id="i-edict" viewBox="0 0 24 24">
+      <path d="M4 5h16v14H4zM2 3h2v18H2zM20 3h2v18h-2zM8 9h8m-8 3h4m-4 3h2"/>
+      <path d="m15.5 12 2 2-2 2-2-2z" fill="currentColor" stroke-width="1"/>
+    </symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24">
+      <path d="M8 3h8q0 4 5 4v10q-5 0-5 4H8q0-4-5-4V7q5 0 5-4Z"/>
+      <path d="M8.5 8.5h7v7h-7Z" fill="currentColor" stroke-width="1"/>
+    </symbol>
+    <symbol id="i-dept" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M1 6q6 1 7-3h8q1 4 7 3-1.5 3-5 3H6Q2.5 9 1 6ZM3 10h18v2H3Zm2 3h14v8h-4v-4a3 3 0 0 0-6 0v4H5Z"/>
+      <path d="M4 4v2m16-2v2M3 21h5m8 0h5"/>
+    </symbol>
+    <symbol id="i-register" viewBox="0 0 24 24">
+      <path d="M5 5.5h14M5 18.5h14M4 2.5v19M20 2.5v19"/>
+      <path d="M2.4 4h3.2v16H2.4zm16 0h3.2v16h-3.2Z" fill="currentColor" stroke-width=".65"/>
+      <path d="M9 8.7v3.1m0 2.5v1M12 8.7v5.5m3-5.5v1.8" stroke-width="1.45"/>
+      <path d="M13.9 12.8h2.8v3.1h-2.8z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-garden" viewBox="0 0 24 24">
+      <path d="M12 17Q5 10 12 2q7 8 0 15Z" fill="currentColor" fill-opacity=".23"/>
+      <path d="M12 17Q8 10 1.5 9.5 3 18 12 18q9 0 10.5-8.5Q16 10 12 17ZM4 6l2 3m14-3-2 3M4 21q4-2 8 0t8 0"/>
+    </symbol>
+    <symbol id="i-lake" viewBox="0 0 24 24">
+      <circle cx="16.4" cy="6.2" r="3.6" fill="currentColor" fill-opacity=".25"/>
+      <path d="M2 8h7M5 5h5M7 15l2-4h4l3 4M2 20q2.5-1.8 5 0t5 0 5 0 5 0" stroke-width="1.5"/>
+      <path d="M1 13q7 3 22 0l-4.5 4H5Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24">
+      <path d="M7 6Q12-.5 17 6Q24.5 12 17 18Q12 24.5 7 18Q-.5 12 7 6Z" stroke-width="1.4"/>
+      <path d="M8 12h8" stroke-width="2"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M7 6Q12-.5 17 6Q24.5 12 17 18Q12 24.5 7 18Q-.5 12 7 6Z" stroke-width="1.4"/>
+      <path d="M8 12h8m-4-4v8" stroke-width="2"/>
+    </symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24">
+      <path d="M17.5 10.5Q8 13 9 3A8.4 8.4 0 0 0 7 18.5" fill="currentColor" fill-opacity=".18"/>
+      <path d="M8 16h6a3.5 3.5 0 1 1 3.5 4h-6" stroke-width="1.55"/>
+      <path d="m17.5 2 1.1 2.5L21 5.6l-2.4 1L17.5 9l-1-2.4-2.6-1 2.6-1.1Z" stroke="none" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24">
+      <path d="M5 13a7.3 7.3 0 1 1 14 0" fill="currentColor" fill-opacity=".35"/>
+      <path d="M2 14h10q.5-3 4-3t4 3h2M7 17h10m-14 3h8" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24">
+      <path d="M7 7q5-7 10 0M5 7h14q0 3 3 3v5q-3 0-3 3H5q0-3-3-3v-5q3 0 3-3Z" fill="currentColor" fill-opacity=".15"/>
+      <path d="M7.5 12.5h.2m4.2 0h.2m4.2 0h.2" stroke-width="2.7"/>
+      <path d="M6 18v3m12-3v3"/>
+    </symbol>
+    <symbol id="i-full" viewBox="0 0 24 24">
+      <path d="M9 3H3v6h3V6m9-3h6v6h-3V6M9 21H3v-6h3v3m9 3h6v-6h-3v3"/>
+    </symbol>
+    <symbol id="i-small" viewBox="0 0 24 24">
+      <path d="M3 9h6V3H6v3m15 3h-6V3h3v3M3 15h6v6H6v-3m15-3h-6v6h3v-3"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="M4 6 6 4l6 7 6-7 2 2-7 6 7 6-2 2-6-7-6 7-2-2 7-6Z" fill="currentColor" stroke-width=".65"/>
+    </symbol>
+    <symbol id="i-back" viewBox="0 0 24 24">
+      <path d="M3 12h14l4-4m-4 4 4 4"/>
+      <path d="M2 12 11 5l-3 7 3 7Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-next" viewBox="0 0 24 24">
+      <path d="M21 12H7L3 8m4 4-4 4"/>
+      <path d="M22 12 13 5l3 7-3 7Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-follow" viewBox="0 0 24 24">
+      <path d="M12 2v1m0 1Q5 6 2 12q4-2 10 0 6-2 10 0Q19 6 12 4ZM12 4q-3 4-4 7m4-7q3 4 4 7" fill="currentColor" fill-opacity=".14"/>
+      <path d="M12 12v7q0 4-4 2M3 12v3m18-3v3"/>
+    </symbol>
+    <symbol id="i-working" viewBox="0 0 24 24">
+      <path d="M9 12 19 2q3-1 2 2l-9 11ZM3 21c2-3 0-7 5-8l3 3q-1 5-8 5Z" fill="currentColor" stroke-width="1.15"/>
+      <path d="M13 20q9 1 8-2-1-2-5-1"/>
+    </symbol>
+    <symbol id="i-waiting" viewBox="0 0 24 24">
+      <path d="M6 13q5-1 3-5a4 4 0 1 1 6 0q-2 4 3 5l2 3H4Z" fill="currentColor" fill-opacity=".2"/>
+      <path d="M4 20h16M9 13h6"/>
+    </symbol>
+    <symbol id="i-idle" viewBox="0 0 24 24">
+      <path d="M3 11h18q-1.5 7-9 7t-9-7Z" fill="currentColor" fill-opacity=".2"/>
+      <path d="M5 21h14M11 2q-3 2-2 3t0 3m7-5q-2 1-1 3v1"/>
+    </symbol>
+    <symbol id="i-blocked" viewBox="0 0 24 24">
+      <path d="M4 8 12 2l8 6v10l-8 4-8-4Z" fill="currentColor" fill-opacity=".14"/>
+      <path d="M12 8v5m0 3v.1" stroke-width="2.4"/>
+    </symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24">
+      <path d="m3 16 13-13 5 5L8 21Zm6-6 5 5M3 21 5 19M19 5l2-2M8 6q2 0 3 5-6 1-7-2M13 14q5 1 5 5"/>
+    </symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24">
+      <use href="#i-folder"/>
+    </symbol>
+    <symbol id="i-user" viewBox="0 0 24 24">
+      <use href="#i-waiting"/>
+    </symbol>
+    <symbol id="i-done" viewBox="0 0 24 24">
+      <path d="M8 3h8q0 4 5 4v10q-5 0-5 4H8q0-4-5-4V7q5 0 5-4Z"/>
+      <path d="m7 12 3 4 7-8" stroke-width="2.6"/>
+    </symbol>
+  </svg>
+  <header class="mast">
+    <a class="brand" href="#/office"><img src="/seal.svg" alt="" width="39" height="39"><span>Tây Hồ Cung</span></a>
+    <nav aria-label="Điều hướng chính">
+      <a href="#/office" data-nav="office"><svg aria-hidden="true"><use href="#i-hall"/></svg>Hoàng cung</a>
+      <a href="#/projects" data-nav="projects"><svg aria-hidden="true"><use href="#i-folder"/></svg>Dự án</a>
+      <a href="#/config" data-nav="config"><svg aria-hidden="true"><use href="#i-tune"/></svg>Cấu hình</a>
+    </nav>
+    <div class="mast-actions">
+      <label class="project-picker" id="project-picker" title="Lọc dự án">
+        <svg aria-hidden="true"><use href="#i-folder"/></svg>
+        <select id="office-project" aria-label="Lọc dự án"><option value="">Tất cả dự án</option></select>
+      </label>
+      <button type="button" id="waiting-trigger" class="icon-button" aria-label="Việc chờ bạn" title="Việc chờ bạn" aria-controls="waiting" aria-expanded="false">
+        <svg aria-hidden="true"><use href="#i-bell"/></svg><span id="waiting-count"></span>
+      </button>
+      <button type="button" class="demo" id="office-demo" aria-label="Xem bản mô phỏng" aria-pressed="false" title="Xem hoạt động mẫu của 6 block">
+        <svg aria-hidden="true"><use href="#i-play"/></svg><span>Mô phỏng</span>
+      </button>
+      <button type="button" id="assign-trigger" class="edict" data-assign aria-haspopup="dialog" title="Giao việc cho agent điều phối">
+        <svg aria-hidden="true"><use href="#i-edict"/></svg>Giao việc
+      </button>
+    </div>
+    <section id="waiting" class="sheet waiting" hidden aria-label="Việc chờ bạn">
+      <h2><svg aria-hidden="true"><use href="#i-waiting"/></svg>Việc chờ bạn</h2><ul id="waiting-list" aria-live="polite"></ul>
+    </section>
+  </header>
+  <section id="office" class="office" aria-label="Hoàng cung Tây Hồ 3D">
+    <button type="button" class="edict full-assign" data-assign aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-edict"/></svg>Giao việc</button>
+    <div id="office-canvas" role="group" aria-label="Kéo để xoay, cuộn để thu phóng, chọn một cung, theo chân nhân vật hoặc bấm vào phù điêu để mở sổ trực"></div>
+    <div class="loader" id="office-loading" role="status"><img src="/seal.svg" alt="" width="48" height="48">Đang mở cửa cung…</div>
+    <p id="office-note" class="office-note" role="status" hidden></p>
+    <div class="lake-tools" role="group" aria-label="Hội Tây Hồ">
+      <button type="button" id="lake-music" aria-pressed="false" aria-label="Nhạc đàn tranh và sáo trúc">
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+          <circle cx="16" cy="16" r="15" fill="#a62e25" stroke="#ebbe79" stroke-width="1.2"/>
+          <path d="M21 7 13 15Q7 16 7 21Q8 26 13 25Q17 24 17 19L24 10M21 8 24 11M22 6l4 4M9 21l4 2M11 22 23 9M16 15l2 2M19 12l2 2" stroke-width="1.45"/>
+          <path d="M22 17q2 2-1 5M25 16q3 4-2 9" stroke-width="1.2"/>
+        </svg>
+        <span>Nghe đàn</span>
+      </button>
+      <div class="lake-views" role="group" aria-label="Xem gần, chọn lại để về toàn hồ">
+        <button type="button" data-lake="song" aria-pressed="false">Ca múa</button>
+        <button type="button" data-lake="play" aria-pressed="false">Đá cầu</button>
+        <button type="button" data-lake="boat" aria-pressed="false">Du hồ</button>
+      </div>
+    </div>
+    <aside id="office-drawer" class="sheet drawer" aria-label="Thông tin cung điện" hidden></aside>
+    <dialog class="register" id="register" aria-labelledby="register-title">
+      <header>
+        <svg class="register-emblem" aria-hidden="true"><use href="#i-register"/></svg>
+        <div>
+          <div class="register-kicker" id="register-scope"></div>
+          <h2 id="register-title">Sổ trực hoàng cung</h2>
+        </div>
+        <button type="button" class="icon-button" id="register-close" aria-label="Đóng sổ trực" autofocus><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+      </header>
+      <nav class="register-filters" aria-label="Lọc theo trạng thái agent"></nav>
+      <div id="register-list"></div>
+      <p id="register-empty" hidden></p>
+      <footer><span id="register-time" role="status" aria-live="off"></span><span>Chọn một agent để xem chi tiết</span></footer>
+    </dialog>
+    <section id="departments" class="sheet departments" aria-label="Các cung điện" hidden>
+      <div class="sheet-title"><h2><svg aria-hidden="true"><use href="#i-dept"/></svg>Các cung điện</h2><button type="button" class="icon-button" aria-label="Đóng danh sách" id="dept-close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <button type="button" class="open-register" aria-haspopup="dialog" aria-controls="register"><svg aria-hidden="true"><use href="#i-register"/></svg>Sổ trực hoàng cung<svg aria-hidden="true"><use href="#i-next"/></svg></button>
+      <div id="room-list"></div>
+      <a href="#/projects" class="create-link" id="office-create" hidden>Thêm dự án đầu tiên <svg aria-hidden="true"><use href="#i-next"/></svg></a>
+    </section>
+    <footer class="office-tools">
+      <div class="tool-set dept-control">
+        <button type="button" id="dept-trigger" aria-expanded="false" aria-controls="departments" title="Các cung điện"><svg aria-hidden="true"><use href="#i-dept"/></svg><span>Các cung</span></button>
+        <button type="button" id="office-stats" class="office-stats" aria-label="Mở sổ trực hoàng cung" title="Sổ trực hoàng cung" aria-haspopup="dialog" aria-controls="register"></button>
+      </div>
+      <div class="tool-set views" role="group" aria-label="Góc nhìn">
+        <button type="button" data-view="home" aria-pressed="true" title="Về toàn cảnh"><svg aria-hidden="true"><use href="#i-hall"/></svg><span>Toàn cảnh</span></button>
+        <button type="button" data-view="garden" aria-pressed="false" title="Dạo ngự hoa viên" aria-label="Ngự hoa viên"><svg aria-hidden="true"><use href="#i-garden"/></svg><span class="garden-name">Ngự hoa viên</span><span class="garden-short">Hoa viên</span></button>
+        <button type="button" data-view="lake" aria-pressed="false" title="Ngắm Tây Hồ"><svg aria-hidden="true"><use href="#i-lake"/></svg><span>Tây Hồ</span></button>
+      </div>
+      <div class="tool-set adjustments" role="group" aria-label="Điều khiển cảnh 3D">
+        <button type="button" data-action="minus" aria-label="Thu nhỏ" title="Thu nhỏ"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
+        <button type="button" data-action="plus" aria-label="Phóng to" title="Phóng to"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <i></i>
+        <button type="button" data-action="tag" aria-label="Biển tên trên cung" title="Ẩn biển tên" aria-pressed="true"><svg aria-hidden="true"><use href="#i-tag"/></svg></button>
+        <button type="button" data-action="moon" aria-label="Cảnh đêm" aria-pressed="false" title="Chuyển sang đêm"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-action="full" aria-label="Toàn màn hình" title="Toàn màn hình" aria-pressed="false"><svg aria-hidden="true"><use href="#i-full"/></svg></button>
+      </div>
+    </footer>
+  </section>
+
+  <main id="view" class="view" hidden></main>
+
+  <dialog id="folder-dialog" class="dialog">
+    <form method="dialog">
+      <h2>Chọn thư mục source</h2>
+      <p id="folder-path" class="path"></p>
+      <ul id="folder-list" class="folder-list"></ul>
+      <p id="folder-error" class="error" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" id="folder-cancel">Huỷ</button>
+        <button type="button" class="btn is-primary" id="folder-choose">Chọn thư mục này</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

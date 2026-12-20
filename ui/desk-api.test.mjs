@@ -1,0 +1,147 @@
+// node --test ui/desk-api.test.mjs
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomInt } from 'node:crypto';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { ROOT, agentForCodex } from '../pipeline/tools/sync-codex.mjs';
+import { AGENTS } from './office-model.mjs';
+
+const source = id => id === 'orchestrator' ? 'AGENTS.md' : `.claude/agents/${id}.md`;
+
+function copyOffice(t) {
+  const base = path.resolve(os.tmpdir());
+  const root = fs.mkdtempSync(path.join(base, 'agent-desk-api-'));
+  t.after(() => {
+    assert.equal(path.dirname(root), base);
+    assert.match(path.basename(root), /^agent-desk-api-/);
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  });
+  for (const rel of [
+    'ui/server.mjs', 'ui/office-model.mjs', 'ui/agent-records.mjs', 'ui/prompt-store.mjs', 'ui/dispatch.mjs',
+    'pipeline/tools/lib.mjs', 'pipeline/tools/page-lock.mjs', 'pipeline/tools/sync-codex.mjs',
+    'pipeline/tools/node_modules/pngjs/package.json', 'pipeline/tools/node_modules/pngjs/lib',
+    ...AGENTS.map(({ id }) => source(id)),
+  ]) fs.cpSync(path.join(ROOT, rel), path.join(root, rel), { recursive: true });
+  return root;
+}
+
+async function serve(root) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const port = randomInt(20000, 48000);
+    const origin = 'http://127.0.0.1:' + port;
+    // Không kế thừa đường dẫn dự án, sự kiện hay CLI của phiên thật.
+    const child = spawn(process.execPath, ['ui/server.mjs'], {
+      cwd: root, windowsHide: true, timeout: 30000, env: { UI_PORT: String(port), PATH: root },
+    });
+    let out = '', err = '';
+    child.stderr.setEncoding('utf8').on('data', data => { err += data; });
+    const closed = once(child, 'close');
+    // Chỉ dùng cặp cổng chính tiến trình này đã mở thành công.
+    const ready = new Promise(resolve => {
+      child.stdout.setEncoding('utf8').on('data', data => {
+        out += data;
+        if (out.includes(origin) && out.includes('http://127.0.0.1:' + (port + 1))) resolve(true);
+      });
+    });
+    if (await Promise.race([ready, closed.then(() => false)])) {
+      return { origin, stop: async () => { child.kill(); await closed; } };
+    }
+    if (!err.includes('Cổng đang bị dùng')) throw new Error(err || 'Máy chủ dừng trước khi sẵn sàng');
+  }
+  throw new Error('Không tìm được hai cổng trống liền nhau');
+}
+
+test('API bàn làm việc trên bản sao văn phòng', async t => {
+  const root = copyOffice(t);
+  const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
+  const { origin, stop } = await serve(root);
+  async function request(route, body, status = 200, from = origin) {
+    const response = await fetch(origin + '/api/' + route, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { origin: from, 'content-type': 'application/json' },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
+    });
+    const data = await response.json();
+    assert.equal(response.status, status, `${route} trả về ${response.status} ${data.error ?? ''}`);
+    if (status >= 400) assert.ok(data.error);
+    return data;
+  }
+  const dossier = (id, status) => request('agent?id=' + encodeURIComponent(id), undefined, status);
+
+  try {
+    await t.test('đọc đủ mười hồ sơ, không có lịch sử hoặc bản lưu giả', async () => {
+      assert.equal(new Set(AGENTS.map(a => a.id)).size, 10);
+      for (const { id, label } of AGENTS) {
+        const profile = await dossier(id);
+        assert.equal(profile.id, id);
+        assert.equal(profile.label, label);
+        assert.equal(profile.source, source(id));
+        assert.ok(profile.skills.length && profile.permissions.length && profile.description);
+        assert.ok(profile.prompt.trim() && profile.revision);
+        assert.deepEqual(profile.history, []);
+        assert.equal(profile.canRestore, false);
+        assert.equal(profile.backupAt, null);
+      }
+    });
+
+    await t.test('từ chối ID không hợp lệ và yêu cầu ghi khác nguồn', async () => {
+      const id = 'design-analyst';
+      const before = await dossier(id);
+      const edit = { id, revision: before.revision, prompt: 'Nội dung thử' };
+      await dossier('../AGENTS', 404);
+      for (const route of ['agent/prompt', 'agent/restore']) {
+        await request(route, { ...edit, id: '__proto__' }, 404);
+        await request(route, edit, 403, 'https://example.org');
+      }
+      await request('agent/prompt', { id, prompt: edit.prompt }, 400);
+      await request('agent/restore', edit, 404);
+      assert.deepEqual(await dossier(id), before);
+    });
+
+    for (const id of ['html-builder', 'orchestrator']) {
+      await t.test(`${id} lưu, chặn phiên bản cũ và khôi phục đúng nội dung`, async () => {
+        const before = await dossier(id);
+        const original = read(source(id));
+        const edit = { id, revision: before.revision, prompt: 'Nội dung kiểm thử tiếng Việt.\n' };
+        const saved = await request('agent/prompt', edit);
+        assert.notEqual(saved.revision, before.revision);
+        assert.ok(saved.canRestore && Date.parse(saved.backupAt));
+        await request('agent/prompt', { ...edit, prompt: 'Không ghi đè' }, 409);
+        await request('agent/restore', { id, revision: before.revision }, 409);
+        async function check(view, prompt) {
+          assert.equal(view.prompt, prompt);
+          const current = await dossier(id);
+          assert.equal(current.prompt, prompt);
+          assert.equal(current.revision, view.revision);
+          const toml = `.codex/agents/${id}.toml`;
+          if (id === 'orchestrator') {
+            assert.equal(read(source(id)).replace(/^\uFEFF/, '').replaceAll('\r\n', '\n'), prompt);
+            assert.equal(fs.existsSync(path.join(root, toml)), false);
+          } else {
+            const doc = agentForCodex(source(id), read(source(id)));
+            assert.equal(doc.body, prompt);
+            assert.equal(read(toml), doc.toml);
+          }
+        }
+        await check(saved, edit.prompt);
+        const restored = await request('agent/restore', { id, revision: saved.revision });
+        await check(restored, before.prompt);
+        assert.equal(read(source(id)), original);
+      });
+    }
+
+    await t.test('giao việc trống và huỷ lượt không tồn tại đều không tạo việc', async () => {
+      assert.deepEqual(await request('dispatch'), { tasks: [] });
+      await request('dispatch', { message: '  ' }, 400);
+      await request('dispatch/cancel', { id: 'unknown' }, 404);
+      assert.deepEqual(await request('dispatch'), { tasks: [] });
+      assert.deepEqual((await dossier('orchestrator')).history, []);
+    });
+  } finally {
+    await stop();
+  }
+});

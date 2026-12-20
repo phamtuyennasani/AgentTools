@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 112">
+  <defs>
+    <path id="mist" d="M6 90h152c30 0 31-26 13-26-15 0-14 17-3 17 9 0 8-9 2-9m-22 9h-35c-18 0-21-17-4-17h20c-1-19 15-29 33-22 18-34 71-21 71 12h30c14 0 15 17-1 17h-44m-84 10c1-20 13-31 32-31 19 0 31 12 31 28 0 21-17 22-39 22H88m76-51c16-27 56-19 58 14h40m-74-21c12-2 24 7 24 18s-8 17-15 17"/>
+  </defs>
+  <circle cx="295" cy="64" r="46" fill="#eac684" opacity=".24"/>
+  <g fill="none" stroke="#edd39e" stroke-width="1.25" stroke-linecap="round">
+    <circle cx="295" cy="64" r="46"/>
+    <use href="#mist" transform="translate(8 -16) scale(.99)" opacity=".75"/>
+    <use href="#mist" transform="translate(170 15) scale(.94)"/>
+    <use href="#mist" transform="translate(297 -15) scale(.71)" opacity=".46"/>
+    <path d="M246 38q12-3 17 6 2-9 16-11m-53-3q9-2 12 4 2-7 11-8"/>
+  </g>
+</svg>

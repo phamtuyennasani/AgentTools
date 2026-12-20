@@ -1,0 +1,196 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ROOT } from '../pipeline/tools/sync-codex.mjs';
+import { AGENTS } from './office-model.mjs';
+import { createPromptStore } from './prompt-store.mjs';
+
+const id = 'html-builder';
+const source = '.claude/agents/html-builder.md';
+const generated = '.codex/agents/html-builder.toml';
+const backup = 'ui/.local/prompts/html-builder.json';
+const header = '\uFEFF---\r\nname: html-builder\r\ndescription: "Vẽ HTML"\r\nmodel: opus\r\n---\r\n\r\n';
+const body = 'Nội dung cũ.\r\n';
+const fails = (statusCode, fn) => assert.throws(fn, { statusCode });
+
+function fixture(t) {
+  const base = path.resolve(os.tmpdir());
+  const root = fs.mkdtempSync(path.join(base, 'agent-prompts-'));
+  t.after(() => {
+    assert.equal(path.dirname(root), base);
+    assert.match(path.basename(root), /^agent-prompts-/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const file = (rel) => path.join(root, rel);
+  const read = (rel) => fs.readFileSync(file(rel), 'utf8');
+  const write = (rel, text) => {
+    fs.mkdirSync(path.dirname(file(rel)), { recursive: true });
+    fs.writeFileSync(file(rel), text);
+  };
+  write('AGENTS.md', '# Điều phối\n');
+  write(source, header + body);
+  return { root, file, read, write, store: createPromptStore(root) };
+}
+
+test('đọc, sửa và khôi phục cả văn phòng trên bản sao, đồng bộ khớp CLI', async (t) => {
+  const { root, file, write, store } = fixture(t);
+  const script = 'pipeline/tools/sync-codex.mjs';
+  const copy = (rel) => write(rel, fs.readFileSync(path.join(ROOT, rel)));
+  for (const rel of [script, 'CLAUDE.md', '.codex/hooks.json']) copy(rel);
+  const cli = await import(pathToFileURL(file(script)).href);
+  assert.equal(cli.ROOT, root);
+  for (const { id } of AGENTS) {
+    const rel = id === 'orchestrator' ? 'AGENTS.md' : '.claude/agents/' + id + '.md';
+    copy(rel);
+    const old = store.read(id);
+    assert.equal(old.source, rel);
+    assert.ok(old.description);
+    assert.equal(old.canRestore, false);
+    assert.equal(old.backupAt, null);
+    assert.ok(old.prompt.trim());
+    const prompt = old.prompt + '\nNội dung thử 🧪\n';
+    const next = store.save({ id, revision: old.revision, prompt });
+    assert.equal(next.prompt, prompt);
+    assert.notEqual(next.revision, old.revision);
+    assert.ok(next.canRestore);
+    assert.ok(Date.parse(next.backupAt));
+    assert.deepEqual(createPromptStore(root).read(id), next);
+    assert.deepEqual(store.save({ id, revision: next.revision, prompt }), next);
+  }
+  assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
+  for (const { id } of AGENTS) {
+    const { revision } = store.read(id);
+    const restored = createPromptStore(root).restore({ id, revision });
+    assert.deepEqual(fs.readFileSync(file(restored.source)), fs.readFileSync(path.join(ROOT, restored.source)));
+  }
+  assert.deepEqual(cli.syncCodex({ check: true }).changes, []);
+});
+
+test('giữ nguyên BOM, phần đầu và CRLF, không sửa hay dọn tệp của agent khác', (t) => {
+  const { read, write, store } = fixture(t);
+  write('.claude/agents/block-coder.md', 'Tệp không hợp lệ của agent khác');
+  write('.codex/agents/old.toml', '# TỰ SINH');
+  const old = store.read(id);
+  assert.equal(old.description, 'Vẽ HTML');
+  assert.equal(old.prompt, 'Nội dung cũ.\n');
+  const prompt = "Hướng dẫn '''\n---\nmodel: khác\n---\n";
+  const next = store.save({ id, prompt, revision: old.revision });
+  assert.equal(read(source), header + prompt.replaceAll('\n', '\r\n'));
+  assert.ok(read(generated).includes('developer_instructions = ' + JSON.stringify(prompt)));
+  assert.equal(read('.codex/agents/old.toml'), '# TỰ SINH');
+  assert.equal(JSON.parse(read(backup)).prompt, body);
+  write(source, read(source).replace('model: opus', 'model: sonnet'));
+  fails(409, () => store.restore({ id, revision: next.revision }));
+  const restored = store.restore({ id, revision: store.read(id).revision });
+  assert.equal(read(source), header.replace('model: opus', 'model: sonnet') + body);
+  assert.equal(restored.prompt, old.prompt);
+  assert.equal(store.restore({ id, revision: restored.revision }).prompt, prompt);
+});
+
+test('phát hiện phiên bản cũ, không ghi đè chỉnh sửa bên ngoài', (t) => {
+  const { read, write, store } = fixture(t);
+  const { revision } = store.read(id);
+  const saved = store.save({ id, revision, prompt: 'Bản mới' });
+  fails(409, () => store.save({ id, revision, prompt: 'Bản cũ' }));
+  const originalBackup = read(backup);
+  write(source, header + 'Đã sửa ngoài giao diện');
+  fails(409, () => store.restore({ id, revision: saved.revision }));
+  assert.equal(read(source), header + 'Đã sửa ngoài giao diện');
+  assert.equal(read(backup), originalBackup);
+});
+
+test('chặn tên ngoài danh sách, dữ liệu sai định dạng, trống, quá giới hạn và thiếu phiên bản', (t) => {
+  const { file, read, write, store } = fixture(t);
+  const { revision } = store.read(id);
+  for (const key of ['../AGENTS', '..\\html-builder', 'constructor', '__proto__', 'unknown']) {
+    fails(404, () => store.read(key));
+    fails(404, () => store.save({ id: key, revision, prompt: 'X' }));
+  }
+  fails(400, () => store.save(null));
+  fails(400, () => store.read([id]));
+  fails(400, () => store.save({ id, prompt: 'X' }));
+  fails(404, () => store.read('block-tester'));
+  fails(404, () => store.restore({ id, revision }));
+  for (const prompt of ['', ' \r\n', 4, null, [], '\0A', 'x\udfff', 'à'.repeat(32 * 1024) + 'a']) {
+    fails(400, () => store.save({ id, revision, prompt }));
+  }
+  assert.equal(read(source), header + body);
+  assert.equal(fs.existsSync(file(backup)), false);
+  assert.equal(fs.existsSync(file(generated)), false);
+  write(source, header.replace('html-builder', 'sai-ten') + body);
+  fails(500, () => store.read(id));
+  write(source, header + body);
+  write(backup, '{');
+  fails(500, () => store.restore({ id, revision }));
+  assert.equal(read(source), header + body);
+});
+
+test('điều phối giữ BOM và CRLF, giới hạn đúng 32 KiB tính theo byte lưu trên đĩa', (t) => {
+  const { read, write, file, store } = fixture(t);
+  const id = 'orchestrator';
+  write('AGENTS.md', '\uFEFFĐiều phối\r\n');
+  const { revision, prompt } = store.read(id);
+  assert.equal(prompt, 'Điều phối\n');
+  const exact = 'á'.repeat(16381) + 'a\n';
+  fails(400, () => store.save({ id, revision, prompt: exact + 'x' }));
+  const saved = store.save({ id, revision, prompt: exact });
+  assert.equal(Buffer.byteLength(read('AGENTS.md')), 32768);
+  assert.equal(fs.existsSync(file('.codex')), false);
+  store.restore({ id, revision: saved.revision });
+  assert.equal(read('AGENTS.md'), '\uFEFFĐiều phối\r\n');
+  const single = store.save({ id, revision: store.read(id).revision, prompt: 'Một dòng' });
+  store.restore({ id, revision: single.revision });
+  assert.equal(read('AGENTS.md'), '\uFEFFĐiều phối\r\n');
+});
+
+test('lưu lại cùng nội dung sửa TOML thiếu nhưng không thay bản dự phòng', (t) => {
+  const { read, file, store } = fixture(t);
+  const next = store.save({ id, revision: store.read(id).revision, prompt: 'Hướng dẫn' });
+  const saved = read(backup);
+  const toml = read(generated);
+  fs.unlinkSync(file(generated));
+  assert.deepEqual(store.save({ id, revision: next.revision, prompt: next.prompt }), next);
+  assert.equal(read(backup), saved);
+  assert.equal(read(generated), toml);
+});
+
+test('chặn junction ở nguồn, đích và thư mục dự phòng, kể cả liên kết cứng tới tệp nguồn', (t) => {
+  const { file, read, write, store } = fixture(t);
+  const { revision } = store.read(id);
+  const update = () => store.save({ id, revision, prompt: 'Bản mới' });
+  fs.mkdirSync(file('outside'));
+  fs.mkdirSync(file('ui'));
+  for (const rel of ['.codex', 'ui/.local']) {
+    fs.symlinkSync(file('outside'), file(rel), 'junction');
+    fails(400, update);
+    fs.unlinkSync(file(rel));
+  }
+  assert.equal(read(source), header + body);
+  assert.deepEqual(fs.readdirSync(file('outside')), []);
+  write('outside/copy.md', header + body);
+  fs.unlinkSync(file(source));
+  fs.linkSync(file('outside/copy.md'), file(source));
+  fails(400, () => store.read(id));
+  fs.renameSync(file('.claude/agents'), file('.claude/original'));
+  fs.symlinkSync(file('outside'), file('.claude/agents'), 'junction');
+  fails(400, () => store.read(id));
+});
+
+test('lỗi khi thay TOML hoàn tác phần thân, bản Codex và bản dự phòng, dọn tệp tạm', (t) => {
+  const { file, read, root, store } = fixture(t);
+  const saved = store.save({ id, revision: store.read(id).revision, prompt: 'Bản đã lưu' });
+  const files = [source, generated, backup];
+  const before = files.map(read);
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === file(generated)) throw new Error('Giả lập lỗi ghi TOML');
+    rename(from, to);
+  });
+  fails(500, () => store.restore({ id, revision: saved.revision }));
+  assert.deepEqual(files.map(read), before);
+  assert.deepEqual(store.read(id), saved);
+  assert.ok(fs.readdirSync(root, { recursive: true }).every((f) => !f.endsWith('.tmp')));
+});

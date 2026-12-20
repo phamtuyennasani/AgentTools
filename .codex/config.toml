@@ -1,0 +1,17 @@
+# Cấu hình Codex riêng cho thư mục điều khiển này. Chỉ có hiệu lực khi Codex tin cậy thư mục.
+# Agent con: .codex/agents/ (tự sinh) · quy trình: .agents/skills/ (tự sinh) · hook: .codex/hooks.json
+
+[agents]
+# Số agent con được mở cùng lúc. Mặc định của Codex là 3, không đủ cho "số block HTML làm cùng lúc"
+# (tối đa 8, chỉnh trong giao diện) cộng một agent của nhánh dữ liệu. Đây chỉ là trần:
+# số agent thật sự chạy song song vẫn theo parallelBlocks trong pipeline/config.json.
+max_concurrent_threads_per_session = 9
+
+# Mức suy luận của agent con. Bỏ dấu # để agent con dùng mức khác với phiên chính
+# (không đặt thì agent con theo đúng model và mức suy luận của phiên Codex đang mở).
+# default_subagent_reasoning_effort = "high"
+
+# Cho lệnh chạy trong sandbox được ra mạng. Chỉ cần bật nếu Codex chặn hoặc hỏi xin phép
+# mỗi lần agent mở site local để chụp và kiểm tra (check.mjs --site).
+# [sandbox_workspace_write]
+# network_access = true
